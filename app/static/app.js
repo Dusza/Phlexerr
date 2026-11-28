@@ -1925,3 +1925,43 @@ $("#logoutBtn").addEventListener("click", async () => {
   new MutationObserver(() => labelCells(t)).observe(t.tBodies[0], { childList: true });
   labelCells(t);
 });
+
+// ---------- pull down to refresh (touch screens): reloads what the current tab shows ----------
+(function () {
+  const el = $("#ptr"); if (!el || !("ontouchstart" in window)) return;
+  const TH = 70; let y0 = null, x0 = 0, pulling = false, busy = false;
+  const view = () => ["viewHist", "viewProt", "viewRows", "viewAct", "viewMain"].find((id) => !$("#" + id).hidden);
+  const blocked = (t) => t.closest && t.closest("dialog, input, select, textarea, .tablewrap, .presets, .presets-primary, .tabs");
+  const set = (d) => { el.style.opacity = Math.min(1, d / TH); el.style.transform = `translateY(${Math.min(d, TH * 1.4) - 50}px)`; el.classList.toggle("ready", d >= TH); };
+  const reset = () => { el.style.opacity = 0; el.style.transform = "translateY(-60px)"; el.classList.remove("ready", "busy"); };
+  async function run() {
+    const v = view();
+    try {
+      if (v === "viewMain") await loadItems();
+      else if (v === "viewHist") await loadHistory(true);
+      else if (v === "viewProt") await loadRules();
+      else if (v === "viewRows") await loadRows();
+      else if (v === "viewAct") { actStop(); actStart(); await new Promise((r) => setTimeout(r, 600)); }
+    } catch (e) { /* the individual loaders show their own errors */ }
+  }
+  addEventListener("touchstart", (e) => {
+    if (busy || e.touches.length !== 1 || window.scrollY > 0 || document.querySelector("dialog[open]") || blocked(e.target)) { y0 = null; return; }
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; pulling = false;
+  }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+    if (!pulling) { if (Math.abs(dx) > Math.abs(dy) || dy < 0) { if (dy < -8 || Math.abs(dx) > 12) y0 = null; return; } if (dy < 12) return; pulling = true; }
+    if (window.scrollY > 0) { y0 = null; reset(); return; }
+    set(dy * 0.5);
+  }, { passive: true });
+  addEventListener("touchend", async () => {
+    if (y0 === null || !pulling) { y0 = null; return; }
+    const ready = el.classList.contains("ready"); y0 = null; pulling = false;
+    if (!ready) { reset(); return; }
+    busy = true; el.classList.add("busy"); el.style.transform = "translateY(20px)";
+    await run();
+    busy = false; reset();
+  }, { passive: true });
+  addEventListener("touchcancel", () => { y0 = null; pulling = false; reset(); }, { passive: true });
+})();

@@ -21,6 +21,9 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+html { overscroll-behavior-x: none; }
+body { overflow-x: hidden; overflow-x: clip; overscroll-behavior-y: contain; touch-action: pan-y; }
+.tabs, .presets, .presets-primary, .tablewrap, dialog { touch-action: pan-x pan-y; }
 body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .muted { color: var(--muted); }
 .mono { font-variant-numeric: tabular-nums; }
@@ -540,3 +543,13 @@ body:not(.has-leaving) .needs-leaving { display: none !important; }
 .reqact .badge[data-state=processing]{background:#6b4fbb;color:#fff}.reqact .badge[data-state=pending]{background:#b88a12;color:#fff}.reqact .badge[data-state=blocklisted]{background:#a33;color:#fff}
 .rtools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
 dialog.wide { width: min(1020px, calc(100vw - 24px)); }
+
+/* pull down to refresh (phones) */
+#ptr { position: fixed; top: 0; left: 50%; z-index: 60; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 20px; transform: translateY(-60px); opacity: 0; pointer-events: none; }
+#ptr.ready { color: var(--accent, #e5a00d); }
+#ptr.ready .ptr-i { transform: rotate(180deg); }
+#ptr.busy .ptr-i { animation: ptrspin .8s linear infinite; }
+#ptr .ptr-i { display: inline-block; transition: transform .15s; }
+@keyframes ptrspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #ptr.busy .ptr-i { animation: none; } }
+#logoutBtn .ic svg { display: block; }
