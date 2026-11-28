@@ -1797,7 +1797,7 @@ async function rowAction(body, busy) {
 function resetRowForm() {
   W.editing = null; W.crit = []; W.csvs = []; W.keepCsv = false; W.manual = []; syncArrange(); $("#wListUrl").value = ""; $("#wCsv").value = ""; $("#wListInfo").textContent = ""; renderCrit();
   ["#wName", "#wPattern", "#wTop", "#wRating", "#wDays"].forEach((i) => ($(i).value = ""));
-  $("#wLimit").value = 50; $("#wMedia").value = "both"; $("#wUnwatched").checked = false; $("#wPin").checked = true; $("#wShared").checked = true; $("#wAuto").checked = true; $("#wDir").value = "desc";
+  $("#wLimit").value = 50; $("#wMedia").value = "both"; $("#wUnwatched").checked = false; $("#wPin").checked = true; $("#wShared").checked = true; $("#wAuto").checked = true; $("#wSort").value = "added"; $("#wDir").value = "desc";
   $("#wSave").textContent = "Save row"; $("#wCancel").hidden = true; $("#wPreview").textContent = ""; $("#wErr").textContent = "";
 }
 $("#wCancel").addEventListener("click", resetRowForm);
