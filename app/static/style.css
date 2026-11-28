@@ -28,6 +28,15 @@ body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -ap
 header.top { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--topbar); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; flex-wrap: wrap; }
 header.top h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
 header.top .grow { flex: 1; }
+header.top .btn { min-width: 42px; }
+header.top .btn .ic { display: none; font-size: 17px; line-height: 1; }
+#btnSettings .tx, #logoutBtn .tx { display: none; }
+#btnSettings .ic, #logoutBtn .ic { display: inline; }
+#genInfo { flex: 0 1 auto; min-width: 0; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+@media (min-width: 761px) { header.top { flex-wrap: nowrap; } header.top .tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; } .tab { white-space: nowrap; } header.top > * { flex-shrink: 0; } header.top #genInfo, header.top .tabs { flex-shrink: 1; } }
+@media (min-width: 761px) and (max-width: 1500px) { header.top { gap: 8px; } header.top .tab { padding: 8px 9px; } }
+@media (max-width: 1500px) { #genInfo { display: none; } #btnRefresh .tx { display: none; } #btnRefresh .ic { display: inline; } }
+#logoutForm:not([hidden]) { display: contents; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); background: var(--panel2); }
 .chip.dry { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
 .chip.live { color: var(--danger); background: var(--danger-bg); border-color: transparent; }
@@ -246,7 +255,12 @@ button, .btn, .tab, input[type=checkbox] { touch-action: manipulation; }
 @media (max-width: 760px) {
   main { padding: 10px 10px 140px; }
   header.top { padding: 8px 10px; gap: 8px; position: static; }
-  header.top h1 { font-size: 16px; }
+  header.top h1 { font-size: 16px; margin-right: auto; }
+  #modeChip { order: 3; }
+  header.top { flex-wrap: wrap; }
+  header.top .btn .tx { display: none; }
+  header.top .btn .ic { display: inline; font-size: 17px; line-height: 1; }
+  header.top .btn { padding: 8px 12px; min-width: 42px; }
   header.top .grow, #genInfo, .zoomctl { display: none; }
   .tabs { order: 5; width: 100%; display: flex; }
   .tab { flex: 1 1 auto; padding: 8px 4px; font-size: 12.5px; white-space: nowrap; }
