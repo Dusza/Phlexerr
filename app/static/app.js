@@ -533,6 +533,7 @@ async function loadItems() {
   S.generated = d.generated_at;
   S.machineId = d.plex_machine_id || null;
   $("#genInfo").textContent = d.generated_at ? `Data from ${new Date(d.generated_at * 1000).toLocaleString()}${S.cfg.refresh_hours ? ` · auto every ${S.cfg.refresh_hours}h` : ""}` : "No data yet";
+  $("#btnRefresh").title = "Refresh data. " + $("#genInfo").textContent;
   const n = [];
   if (d.warnings?.length) n.push(`<div class="notice warn"><b>Heads up</b><ul>${d.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>`);
   if (d.history_source === "plex") n.push(`<div class="notice warn">Play history is coming from Plex itself (one account only), so “Plays (1y)” is unavailable and “Last viewed” may miss other users. Connect Tautulli for accurate numbers.</div>`);
@@ -551,13 +552,13 @@ async function pollStatus() {
   const s = await api("/api/status");
   if (s.state === "running") {
     $("#btnRefresh").disabled = true;
-    $("#btnRefresh").textContent = "Refreshing…";
+    $("#btnRefresh .tx").textContent = "Refreshing…";
     $("#genInfo").textContent = s.message || "Working…";
     pollTimer = setTimeout(pollStatus, 1200);
     return;
   }
   $("#btnRefresh").disabled = false;
-  $("#btnRefresh").textContent = "Refresh data";
+  $("#btnRefresh .tx").textContent = "Refresh data";
   if (s.state === "error") showErr("Refresh failed: " + s.error);
   await loadItems();
 }
