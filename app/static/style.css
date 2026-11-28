@@ -552,3 +552,4 @@ dialog.wide { width: min(1020px, calc(100vw - 24px)); }
 #ptr .ptr-i { display: inline-block; transition: transform .15s; }
 @keyframes ptrspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #ptr.busy .ptr-i { animation: none; } }
+#logoutBtn .ic svg { display: block; }
