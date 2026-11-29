@@ -997,6 +997,9 @@ def api_seerr_search():
     except ApiError as ex:
         return jsonify(error=str(ex)), 502
     out = [c for c in (_seerr_card(r) for r in raw) if c][:24]
+    have = _report_ids_by_tmdb()
+    for c in out:
+        c["item_id"] = have.get((c["type"], str(c["tmdb_id"]))) if c["status"] in ("available", "partial") else None
     return _nocache(jsonify(results=out))
 
 
@@ -1051,6 +1054,14 @@ def _req_ts(s):
         return 0
 
 
+def _report_ids_by_tmdb():
+    """(type, tmdb id) -> Prune item id for everything in the current report, so Request-tab cards can offer Delete."""
+    with DATA_LOCK:
+        rep = DATA["report"]
+        items = list(rep["items"]) if rep else []
+    return {("movie" if i.get("type") == "movie" else "tv", str(i["tmdb_id"])): i["id"] for i in items if i.get("tmdb_id")}
+
+
 @app.get("/api/seerr/requests")
 def api_seerr_requests():
     """The most recent Seerr requests with who made them, so they can be reviewed (and cancelled) from the Request tab."""
@@ -1058,13 +1069,14 @@ def api_seerr_requests():
         return jsonify(error="Seerr isn't configured (Settings)"), 400
     sc = clients.Seerr(cfg)
     try:
-        raw = sc.recent_requests(24)
+        raw = sc.recent_requests(max(1, min(int(request.args.get("take") or 60), 100)))
     except ApiError as ex:
         return jsonify(error=str(ex)), 502
     from concurrent.futures import ThreadPoolExecutor
     jobs = [(("movie" if r.get("type") == "movie" else "tv"), int((r.get("media") or {}).get("tmdbId") or 0)) for r in raw]
     with ThreadPoolExecutor(max_workers=6) as ex:
         details = list(ex.map(lambda j: _req_title(sc, *j) if j[1] else {}, jobs))
+    have = _report_ids_by_tmdb()
     out = []
     for r, (kind, tmdb), d in zip(raw, jobs, details):
         if not r.get("id"):
@@ -1089,7 +1101,8 @@ def api_seerr_requests():
         out.append({"id": int(r["id"]), "tmdb_id": tmdb, "type": kind, "state": state,
                     "title": d.get("title") or d.get("name") or f"TMDB {tmdb}", "year": (dt or "")[:4],
                     "poster": poster if re.fullmatch(r"[A-Za-z0-9_-]{5,60}\.(jpg|png)", poster) else "",
-                    "by": _req_who(r.get("requestedBy")), "at": _req_ts(r.get("createdAt")), "seasons": seasons})
+                    "by": _req_who(r.get("requestedBy")), "at": _req_ts(r.get("createdAt")), "seasons": seasons,
+                    "item_id": have.get((kind, str(tmdb))) if state in ("available", "partial") else None})
     return _nocache(jsonify(requests=out))
 
 
