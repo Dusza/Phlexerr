@@ -337,6 +337,7 @@
         <li>Each result shows the same status Seerr does: <i>Available</i>, <i>Partially available</i>, <i>Requested</i> (approved and on its way), <i>Pending</i> (waiting for approval) or <i>Blocklisted</i>. Titles that are already available, requested or pending have no Request button, so you can't duplicate a request.</li>
         <li><b>Request</b> sends it to Seerr as the API key's user, and Seerr passes it to Radarr or Sonarr as usual. Shows are requested with all seasons. Seerr may still need to approve it.</li>
         <li>Nothing is requested until you press the button.</li>
+        <li><b>Recent requests</b> below the search shows the latest requests in Seerr and who made them. <b>Cancel request</b> removes one from Seerr (after a confirmation); it does not delete anything already downloaded.</li>
       </ul>
     </details>
 
@@ -420,6 +421,11 @@
     <p><input type="search" id="reqQ" placeholder="Search movies and shows…" aria-label="Search Seerr for a title" autocomplete="off" maxlength="100"></p>
     <div id="reqNote" class="notice" hidden role="status"></div>
     <div id="reqRes" class="reqgrid" aria-live="polite"></div>
+  </section>
+  <section class="panel">
+    <div class="rechead"><h2>Recent requests</h2><button class="btn small" type="button" id="reqRecentReload">Reload</button></div>
+    <p class="muted">The latest requests in Seerr and who made them. Cancel removes the request from Seerr; it does not delete anything that has already been downloaded.</p>
+    <div id="reqRecent" class="reqgrid" aria-live="polite"></div>
   </section>
 </main>
 <main id="viewHist" hidden>

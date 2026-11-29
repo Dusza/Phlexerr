@@ -1159,6 +1159,18 @@ try:
             r = sl.post(bl + "/api/seerr/request", json={"type": "bogus", "tmdb_id": 5}); check(r.status_code == 400, "request API rejects a bad type")
             r = sl.post(bl + "/api/seerr/request", json={"type": "movie", "tmdb_id": "x"}); check(r.status_code == 400, "request API rejects a bad id")
             check(sl.get(bl + "/api/seerr/search?q=a").json() == {"results": []}, "search ignores one-letter queries")
+            # Recent requests: who asked, and cancel
+            requests.post(MOCK + "/test/reset_seerr")
+            rr = sl.get(bl + "/api/seerr/requests").json()["requests"]
+            check([x["by"] for x in rr] == ["dave", "erin"] and rr[0]["title"] == "Wanted Movie" and rr[0]["state"] == "pending" and rr[1]["seasons"] == 2, f"recent requests API lists who requested what ({rr})")
+            pgl.click("#tabHelp"); pgl.click("#tabReq"); pgl.wait_for_selector("#reqRecent .reqcard")
+            check("dave" in pgl.inner_text("#reqRecent") and "Wanted Show" in pgl.inner_text("#reqRecent"), "UI: Request tab shows recent requests with the requester")
+            pgl.screenshot(path=os.path.join(shots, "request-recent.png"))
+            pgl.once("dialog", lambda d: d.accept())
+            pgl.click("#reqRecent .rqcancel >> nth=0"); pgl.wait_for_selector("#reqRecent .reqcard:nth-child(2)", state="detached")
+            cc = [c for c in requests.get(MOCK + "/__calls").json() if c.get("what") == "cancel"]
+            check(len(cc) == 1 and cc[0]["query"]["id"] == 801 and "erin" in pgl.inner_text("#reqRecent") and "dave" not in pgl.inner_text("#reqRecent"), f"UI: Cancel removes the request in Seerr ({cc})")
+            r = sl.post(bl + "/api/seerr/request/cancel", json={"id": "x"}); check(r.status_code == 400, "cancel API rejects a bad id")
             # Protect export / import in the UI
             pgl.click("#tabProt"); pgl.wait_for_selector("#rExport")
             check(pgl.get_attribute("#rExport", "href") == "/api/rules/export" and pgl.is_visible("#rImport"), "UI: Protect has Export and Import buttons")

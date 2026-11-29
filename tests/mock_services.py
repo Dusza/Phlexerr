@@ -298,9 +298,29 @@ def paged(rows):
     return jsonify(pageInfo={"results": len(rows)}, results=rows[skip:skip + take])
 
 
+SEERR_RECENT0 = [
+    {"id": 801, "type": "movie", "status": 1, "createdAt": "2026-11-28T10:00:00.000Z", "requestedBy": {"id": 9, "displayName": "dave", "email": "dave@example.com"}, "media": {"id": 601, "mediaType": "movie", "tmdbId": 7001, "status": 2}},
+    {"id": 802, "type": "tv", "status": 2, "createdAt": "2026-11-27T10:00:00.000Z", "seasons": [{"id": 1}, {"id": 2}], "requestedBy": {"id": 10, "username": "erin"}, "media": {"id": 602, "mediaType": "tv", "tmdbId": 7004, "status": 3}},
+]
+SEERR_RECENT = list(SEERR_RECENT0)
+
+
 @app.get("/seerr/api/v1/request")
 def seerr_requests():
-    return paged(SEERR_REQ) if need("X-Api-Key", SEERR_KEY) else ("", 403)
+    if not need("X-Api-Key", SEERR_KEY):
+        return "", 403
+    if request.args.get("take") == "24":          # the Request tab's "recent requests" list
+        return jsonify(pageInfo={"results": len(SEERR_RECENT)}, results=list(SEERR_RECENT))
+    return paged(SEERR_REQ)
+
+
+@app.delete("/seerr/api/v1/request/<int:rid>")
+def seerr_cancel_request(rid):
+    if not need("X-Api-Key", SEERR_KEY):
+        return "", 403
+    CALLS.append({"service": "seerr", "method": "DELETE", "what": "cancel", "query": {"id": rid}})
+    SEERR_RECENT[:] = [r for r in SEERR_RECENT if r["id"] != rid]
+    return "", 204
 
 
 @app.get("/seerr/api/v1/media")
@@ -345,6 +365,7 @@ _SEERR_TITLES0 = _copy.deepcopy(SEERR_TITLES)
 
 @app.post("/test/reset_seerr")
 def test_reset_seerr():
+    SEERR_RECENT[:] = SEERR_RECENT0
     SEERR_TITLES.clear()
     SEERR_TITLES.update(_copy.deepcopy(_SEERR_TITLES0))
     return "", 200
