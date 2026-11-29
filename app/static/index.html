@@ -337,7 +337,7 @@
         <li>Each result shows the same status Seerr does: <i>Available</i>, <i>Partially available</i>, <i>Requested</i> (approved and on its way), <i>Pending</i> (waiting for approval) or <i>Blocklisted</i>. Titles that are already available, requested or pending have no Request button, so you can't duplicate a request.</li>
         <li><b>Request</b> sends it to Seerr as the API key's user, and Seerr passes it to Radarr or Sonarr as usual. Shows are requested with all seasons. Seerr may still need to approve it.</li>
         <li>Nothing is requested until you press the button.</li>
-        <li><b>Recent requests</b> below the search shows the latest requests in Seerr and who made them. <b>Cancel request</b> removes one from Seerr (after a confirmation); it does not delete anything already downloaded.</li>
+        <li><b>Recent requests</b> below the search shows the latest requests in Seerr and who made them; filter by availability or by requester. <b>Cancel request</b> removes one from Seerr (after a confirmation); it does not delete anything already downloaded. Use the filters to see what is available or not, or one person's requests. Available titles have <b>Delete…</b>, which opens the same dialog as Prune.</li>
       </ul>
     </details>
 
@@ -424,7 +424,18 @@
   </section>
   <section class="panel">
     <div class="rechead"><h2>Recent requests</h2><button class="btn small" type="button" id="reqRecentReload">Reload</button></div>
-    <p class="muted">The latest requests in Seerr and who made them. Cancel removes the request from Seerr; it does not delete anything that has already been downloaded.</p>
+    <p class="muted">The latest requests in Seerr and who made them. Filter by availability or by requester. Cancel removes the request from Seerr; it does not delete anything that has already been downloaded.</p>
+    <div class="presets-primary rqfilters" id="rqFilters" hidden>
+      <span class="lbl">Show</span>
+      <button class="btn small active" type="button" data-rqs="all">All</button>
+      <button class="btn small" type="button" data-rqs="available">Available</button>
+      <button class="btn small" type="button" data-rqs="notavail">Not available</button>
+      <button class="btn small" type="button" data-rqs="pending">Pending approval</button>
+      <button class="btn small" type="button" data-rqs="declined">Declined</button>
+      <span class="lbl rqby">Requested by</span>
+      <select id="rqUser" aria-label="Filter recent requests by requester"><option value="">Everyone</option></select>
+    </div>
+    <p class="muted" id="rqCount" hidden></p>
     <div id="reqRecent" class="reqgrid" aria-live="polite"></div>
   </section>
 </main>

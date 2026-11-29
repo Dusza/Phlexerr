@@ -302,6 +302,7 @@ SEERR_RECENT0 = [
     {"id": 801, "type": "movie", "status": 1, "createdAt": "2026-11-28T10:00:00.000Z", "requestedBy": {"id": 9, "displayName": "dave", "email": "dave@example.com"}, "media": {"id": 601, "mediaType": "movie", "tmdbId": 7001, "status": 2}},
     {"id": 802, "type": "tv", "status": 2, "createdAt": "2026-11-27T10:00:00.000Z", "seasons": [{"id": 1}, {"id": 2}], "requestedBy": {"id": 10, "username": "erin"}, "media": {"id": 602, "mediaType": "tv", "tmdbId": 7004, "status": 3}},
 ]
+SEERR_RECENT0.append({"id": 803, "type": "movie", "status": 2, "createdAt": "2026-11-20T10:00:00.000Z", "requestedBy": {"id": 11, "displayName": "frank"}, "media": {"id": 603, "mediaType": "movie", "tmdbId": 1003, "status": 5}})
 SEERR_RECENT = list(SEERR_RECENT0)
 
 
@@ -309,7 +310,7 @@ SEERR_RECENT = list(SEERR_RECENT0)
 def seerr_requests():
     if not need("X-Api-Key", SEERR_KEY):
         return "", 403
-    if request.args.get("take") == "24":          # the Request tab's "recent requests" list
+    if request.args.get("take") != "100":          # the Request tab's "recent requests" list
         return jsonify(pageInfo={"results": len(SEERR_RECENT)}, results=list(SEERR_RECENT))
     return paged(SEERR_REQ)
 
@@ -352,6 +353,7 @@ def tmdb_img(name):
 
 
 SEERR_TITLES = {
+    1003: {"title": "Half Watched Movie", "releaseDate": "2018-03-01"},
     7001: {"title": "Wanted Movie", "releaseDate": "2021-06-01", "voteAverage": 6.9, "posterPath": "/abcdef123.jpg"},
     7002: {"title": "Already Requested Movie", "releaseDate": "2020-01-01", "mediaInfo": {"status": 2, "requests": [{"id": 1}]}},
     7003: {"title": "Available Movie", "releaseDate": "2019-01-01", "mediaInfo": {"status": 5}},

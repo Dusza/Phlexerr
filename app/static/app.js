@@ -599,8 +599,8 @@ $("#btnUnleave").addEventListener("click", async () => {
 
 // ---------- delete ----------
 const dlg = $("#dlgDelete");
-function openDelete() {
-  const chosen = [...S.sel].map((id) => S.byId.get(id)).filter(Boolean);
+function openDelete(ids) {
+  const chosen = (Array.isArray(ids) ? ids : [...S.sel]).map((id) => S.byId.get(id)).filter(Boolean);
   const items = chosen.filter((i) => !i.protected.length);
   if (!items.length) { showErr("Everything selected is protected (Keep or a protection rule), so there is nothing to delete."); return; }
   const skipped = chosen.length - items.length;
@@ -639,7 +639,7 @@ function openDelete() {
   }
   $("#delGo").onclick = () => runDelete(items.map((i) => i.id));
 }
-$("#btnDelete").addEventListener("click", openDelete);
+$("#btnDelete").addEventListener("click", () => openDelete());
 
 async function runDelete(ids) {
   const options = {
@@ -658,7 +658,7 @@ async function runDelete(ids) {
     ${d.results.map((r) => `<div class="res-row"><div class="h"><span class="${r.ok ? "ok" : "bad"}">${r.ok ? "✓" : "✗"}</span><b>${esc(r.title)}</b> <span class="dim">${fmtSize(r.size)}</span></div>
       ${r.steps.map((st) => `<div class="res-step ${st.ok ? "" : "bad"}">${esc(st.step)}: ${esc(st.detail)}</div>`).join("")}</div>`).join("")}`;
   $("#delFoot").innerHTML = `<span class="grow"></span><button class="btn primary" id="delDone">Close</button>`;
-  $("#delDone").onclick = async () => { dlg.close(); if (!s.dry_run) { S.sel.clear(); await loadItems(); } };
+  $("#delDone").onclick = async () => { dlg.close(); if (!s.dry_run) { S.sel.clear(); await loadItems(); if (!$("#viewReq").hidden) { loadRecentReqs(); if ($("#reqQ").value.trim().length >= 2) reqSearch(); } } };
   if (!s.dry_run) { S.sel.clear(); }
 }
 
@@ -853,7 +853,8 @@ function reqCard(it) {
     <div class="reqinfo"><div class="mtitle2"><b>${esc(it.title)}</b> ${it.year ? `<span class="dim">(${esc(it.year)})</span>` : ""} <span class="badge">${it.type === "movie" ? "Movie" : "Show"}</span>${it.rating ? ` <span class="dim">★ ${it.rating}</span>` : ""}</div>
       <div class="sub">${esc(it.overview)}</div></div>
     <div class="reqact">${label ? `<span class="badge" data-state="${esc(it.status)}">${esc(label)}</span>` : ""}
-      ${done ? "" : `<button class="btn small primary reqbtn" type="button">${it.status === "partial" ? "Request more" : "Request"}</button>`}</div></div>`;
+      ${done ? "" : `<button class="btn small primary reqbtn" type="button">${it.status === "partial" ? "Request more" : "Request"}</button>`}
+      ${it.item_id && S.byId.has(it.item_id) ? `<button class="btn small danger rqdelete" type="button" data-item="${esc(it.item_id)}">Delete…</button>` : ""}</div></div>`;
 }
 function reqNote(msg) { const n = $("#reqNote"); n.hidden = !msg; n.textContent = msg || ""; }
 async function reqSearch() {
@@ -884,21 +885,47 @@ const RQ_LABEL = { pending: "Pending approval", approved: "Approved", partial: "
 function rqCard(r) {
   const when = r.at ? ago(r.at) : "";
   const cancel = r.state === "available" ? "" : `<button class="btn small danger rqcancel" type="button" data-id="${r.id}">Cancel request</button>`;
+  const del = r.item_id && S.byId.has(r.item_id) ? `<button class="btn small danger rqdelete" type="button" data-item="${esc(r.item_id)}">Delete…</button>` : "";
   return `<div class="reqcard" data-rid="${r.id}">
     ${r.poster ? `<img class="mthumb" src="/api/tmdbimg/${esc(r.poster)}" alt="" loading="lazy" width="60" height="90">` : `<span class="mthumb"></span>`}
     <div class="reqinfo"><div class="mtitle2"><b>${esc(r.title)}</b> ${r.year ? `<span class="dim">(${esc(r.year)})</span>` : ""} <span class="badge">${r.type === "movie" ? "Movie" : "Show"}</span></div>
       <div class="sub">Requested by <b>${esc(r.by)}</b>${when ? ` &middot; ${esc(when)}` : ""}${r.seasons ? ` &middot; ${r.seasons} season${r.seasons === 1 ? "" : "s"}` : ""}</div></div>
-    <div class="reqact"><span class="badge" data-state="${esc(r.state)}">${esc(RQ_LABEL[r.state] || r.state)}</span>${cancel}</div></div>`;
+    <div class="reqact"><span class="badge" data-state="${esc(r.state)}">${esc(RQ_LABEL[r.state] || r.state)}</span>${cancel}${del}</div></div>`;
+}
+const RQ = { all: [], st: "all", user: "" };
+const RQ_TEST = {
+  all: () => true, available: (r) => r.state === "available",
+  notavail: (r) => r.state !== "available", pending: (r) => r.state === "pending", declined: (r) => r.state === "declined" || r.state === "failed",
+};
+function rqRender() {
+  const box = $("#reqRecent"), f = RQ_TEST[RQ.st] || RQ_TEST.all;
+  const rows = RQ.all.filter((r) => f(r) && (!RQ.user || r.by === RQ.user));
+  $("#rqFilters").hidden = !RQ.all.length;
+  document.querySelectorAll("#rqFilters [data-rqs]").forEach((b) => {
+    const n = RQ.all.filter((r) => RQ_TEST[b.dataset.rqs](r) && (!RQ.user || r.by === RQ.user)).length;
+    b.classList.toggle("active", b.dataset.rqs === RQ.st);
+    b.textContent = b.dataset.label = (b.dataset.label || b.textContent.replace(/ \(\d+\)$/, "")); b.textContent += ` (${n})`;
+  });
+  const cnt = $("#rqCount"); cnt.hidden = !RQ.all.length; cnt.textContent = `Showing ${rows.length} of ${RQ.all.length} recent requests`;
+  box.innerHTML = rows.length ? rows.map(rqCard).join("") : `<p class="muted">${RQ.all.length ? "No requests match these filters." : "No requests yet."}</p>`;
 }
 async function loadRecentReqs() {
   const box = $("#reqRecent");
   if (!box) return;
   try {
     const j = await api("/api/seerr/requests");
-    box.innerHTML = j.requests.length ? j.requests.map(rqCard).join("") : `<p class="muted">No requests yet.</p>`;
+    RQ.all = j.requests;
+    const users = [...new Set(RQ.all.map((r) => r.by))].sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" }));
+    if (RQ.user && !users.includes(RQ.user)) RQ.user = "";
+    $("#rqUser").innerHTML = `<option value="">Everyone</option>` + users.map((u) => `<option value="${esc(u)}"${u === RQ.user ? " selected" : ""}>${esc(u)} (${RQ.all.filter((r) => r.by === u).length})</option>`).join("");
+    rqRender();
   } catch (e) { box.innerHTML = `<p class="muted">Couldn't load recent requests: ${esc(e.message)}</p>`; }
 }
+$("#rqFilters")?.addEventListener("click", (ev) => { const b = ev.target.closest("[data-rqs]"); if (b) { RQ.st = b.dataset.rqs; rqRender(); } });
+$("#rqUser")?.addEventListener("change", (ev) => { RQ.user = ev.target.value; rqRender(); });
 $("#reqRecentReload")?.addEventListener("click", loadRecentReqs);
+// Delete… on an available title opens the same dialog as Prune (same options, Keep/protection rules still enforced)
+$("#viewReq").addEventListener("click", (ev) => { const b = ev.target.closest(".rqdelete"); if (b) openDelete([b.dataset.item]); });
 $("#reqRecent")?.addEventListener("click", async (ev) => {
   const b = ev.target.closest(".rqcancel"); if (!b) return;
   const card = b.closest(".reqcard"), title = card.querySelector("b").textContent;
@@ -906,8 +933,7 @@ $("#reqRecent")?.addEventListener("click", async (ev) => {
   b.disabled = true; b.textContent = "Cancelling…";
   try {
     await post("/api/seerr/request/cancel", { id: Number(b.dataset.id) });
-    card.remove(); toast(`Cancelled “${title}”`);
-    if (!$("#reqRecent .reqcard")) $("#reqRecent").innerHTML = `<p class="muted">No requests yet.</p>`;
+    RQ.all = RQ.all.filter((r) => r.id !== Number(b.dataset.id)); rqRender(); toast(`Cancelled “${title}”`);
   } catch (e) { b.disabled = false; b.textContent = "Cancel request"; reqNote(`Couldn't cancel “${title}”: ${e.message}`); }
 });
 

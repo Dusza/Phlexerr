@@ -555,3 +555,4 @@ dialog.wide { width: min(1020px, calc(100vw - 24px)); }
 #logoutBtn .ic svg { display: block; }
 .rechead{display:flex;align-items:center;justify-content:space-between;gap:10px}.rechead h2{margin:0}
 .reqact .badge[data-state=approved]{background:#6b4fbb;color:#fff}.reqact .badge[data-state=declined],.reqact .badge[data-state=failed]{background:#a33;color:#fff}
+.rqfilters{margin:10px 0 6px}.rqfilters .rqby{margin-left:12px}.rqfilters select{font:inherit;font-size:13.5px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text)}

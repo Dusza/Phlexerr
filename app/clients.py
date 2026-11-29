@@ -318,7 +318,7 @@ class Seerr(Http):
             body["userId"] = int(user_id)
         return self.req("POST", "/request", json=body).json()
 
-    def recent_requests(self, take=24):
+    def recent_requests(self, take=60):
         """Newest requests first (one page)."""
         return self.get("/request", take=int(take), skip=0, filter="all", sort="added").get("results", []) or []
 
