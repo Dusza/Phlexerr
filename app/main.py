@@ -1022,6 +1022,96 @@ def api_seerr_request():
     return jsonify(ok=True, status=res.get("status"))
 
 
+_req_title_cache = {}      # (kind, tmdb) -> (expires, details)  - titles/posters rarely change
+
+
+def _req_title(sc, kind, tmdb):
+    hit = _req_title_cache.get((kind, tmdb))
+    if hit and hit[0] > time.time():
+        return hit[1]
+    try:
+        d = sc.title_info(kind, tmdb)
+    except ApiError:
+        d = {}
+    _req_title_cache[(kind, tmdb)] = (time.time() + 6 * 3600, d)
+    if len(_req_title_cache) > 2000:
+        _req_title_cache.clear()
+    return d
+
+
+def _req_who(u):
+    u = u or {}
+    return (u.get("displayName") or u.get("plexUsername") or u.get("username") or (u.get("email") or "").split("@")[0] or "Unknown")[:60]
+
+
+def _req_ts(s):
+    try:
+        return int(datetime.datetime.fromisoformat((s or "").replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        return 0
+
+
+@app.get("/api/seerr/requests")
+def api_seerr_requests():
+    """The most recent Seerr requests with who made them, so they can be reviewed (and cancelled) from the Request tab."""
+    if not cfg.services()["seerr"]:
+        return jsonify(error="Seerr isn't configured (Settings)"), 400
+    sc = clients.Seerr(cfg)
+    try:
+        raw = sc.recent_requests(24)
+    except ApiError as ex:
+        return jsonify(error=str(ex)), 502
+    from concurrent.futures import ThreadPoolExecutor
+    jobs = [(("movie" if r.get("type") == "movie" else "tv"), int((r.get("media") or {}).get("tmdbId") or 0)) for r in raw]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        details = list(ex.map(lambda j: _req_title(sc, *j) if j[1] else {}, jobs))
+    out = []
+    for r, (kind, tmdb), d in zip(raw, jobs, details):
+        if not r.get("id"):
+            continue
+        mst = (r.get("media") or {}).get("status")
+        rst = r.get("status")
+        if rst == 3:
+            state = "declined"
+        elif rst == 4:
+            state = "failed"
+        elif mst == 5:
+            state = "available"
+        elif mst == 4:
+            state = "partial"
+        elif rst == 1:
+            state = "pending"
+        else:
+            state = "approved"
+        dt = d.get("releaseDate") if kind == "movie" else d.get("firstAirDate")
+        poster = (d.get("posterPath") or "").lstrip("/")
+        seasons = len(r.get("seasons") or []) if kind == "tv" else 0
+        out.append({"id": int(r["id"]), "tmdb_id": tmdb, "type": kind, "state": state,
+                    "title": d.get("title") or d.get("name") or f"TMDB {tmdb}", "year": (dt or "")[:4],
+                    "poster": poster if re.fullmatch(r"[A-Za-z0-9_-]{5,60}\.(jpg|png)", poster) else "",
+                    "by": _req_who(r.get("requestedBy")), "at": _req_ts(r.get("createdAt")), "seasons": seasons})
+    return _nocache(jsonify(requests=out))
+
+
+@app.post("/api/seerr/request/cancel")
+def api_seerr_request_cancel():
+    if not cfg.services()["seerr"]:
+        return jsonify(error="Seerr isn't configured (Settings)"), 400
+    try:
+        rid = int((request.get_json(silent=True) or {}).get("id"))
+    except (TypeError, ValueError):
+        return jsonify(error="bad request id"), 400
+    if rid <= 0:
+        return jsonify(error="bad request id"), 400
+    try:
+        clients.Seerr(cfg).cancel_request(rid)
+    except ApiError as ex:
+        print(f"[request] cancel #{rid} failed: {ex}", flush=True)
+        return jsonify(error=str(ex)), 502
+    print(f"[request] cancelled Seerr request #{rid} from the Request tab", flush=True)
+    return jsonify(ok=True)
+
+
 TB_ID = "__tb__"      # the built-in "Released on this day" row takes part in the Home ordering under this id
 
 

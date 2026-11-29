@@ -318,5 +318,15 @@ class Seerr(Http):
             body["userId"] = int(user_id)
         return self.req("POST", "/request", json=body).json()
 
+    def recent_requests(self, take=24):
+        """Newest requests first (one page)."""
+        return self.get("/request", take=int(take), skip=0, filter="all", sort="added").get("results", []) or []
+
+    def title_info(self, media_type, tmdb_id):
+        return self.get(f"/{'movie' if media_type == 'movie' else 'tv'}/{int(tmdb_id)}")
+
+    def cancel_request(self, request_id):
+        self.req("DELETE", f"/request/{int(request_id)}")
+
     def delete_media(self, media_id):
         self.req("DELETE", f"/media/{media_id}")

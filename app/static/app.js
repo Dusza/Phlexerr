@@ -836,7 +836,7 @@ function showView(name) {
   $("#tabHist").classList.toggle("active", hist);
   $("#tabProt").classList.toggle("active", prot);
   document.body.classList.toggle("view-hist", hist || prot || rws || hlp || act || req);
-  if (req) setTimeout(() => $("#reqQ").focus(), 0);
+  if (req) { setTimeout(() => $("#reqQ").focus(), 0); loadRecentReqs(); }
   if (act) actStart();
   if (hist) loadHistory(true);
   if (prot) loadRules();
@@ -877,6 +877,38 @@ $("#reqRes").addEventListener("click", async (ev) => {
     card.querySelector(".reqact .badge")?.setAttribute("data-state", "processing");
     toast(`Requested “${title}”`);
   } catch (e) { b.disabled = false; b.textContent = "Request"; reqNote(`Couldn't request “${title}”: ${e.message}`); }
+});
+
+// ---------- Recent requests (who asked for what, with cancel) ----------
+const RQ_LABEL = { pending: "Pending approval", approved: "Approved", partial: "Partially available", available: "Available", declined: "Declined", failed: "Failed" };
+function rqCard(r) {
+  const when = r.at ? ago(r.at) : "";
+  const cancel = r.state === "available" ? "" : `<button class="btn small danger rqcancel" type="button" data-id="${r.id}">Cancel request</button>`;
+  return `<div class="reqcard" data-rid="${r.id}">
+    ${r.poster ? `<img class="mthumb" src="/api/tmdbimg/${esc(r.poster)}" alt="" loading="lazy" width="60" height="90">` : `<span class="mthumb"></span>`}
+    <div class="reqinfo"><div class="mtitle2"><b>${esc(r.title)}</b> ${r.year ? `<span class="dim">(${esc(r.year)})</span>` : ""} <span class="badge">${r.type === "movie" ? "Movie" : "Show"}</span></div>
+      <div class="sub">Requested by <b>${esc(r.by)}</b>${when ? ` &middot; ${esc(when)}` : ""}${r.seasons ? ` &middot; ${r.seasons} season${r.seasons === 1 ? "" : "s"}` : ""}</div></div>
+    <div class="reqact"><span class="badge" data-state="${esc(r.state)}">${esc(RQ_LABEL[r.state] || r.state)}</span>${cancel}</div></div>`;
+}
+async function loadRecentReqs() {
+  const box = $("#reqRecent");
+  if (!box) return;
+  try {
+    const j = await api("/api/seerr/requests");
+    box.innerHTML = j.requests.length ? j.requests.map(rqCard).join("") : `<p class="muted">No requests yet.</p>`;
+  } catch (e) { box.innerHTML = `<p class="muted">Couldn't load recent requests: ${esc(e.message)}</p>`; }
+}
+$("#reqRecentReload")?.addEventListener("click", loadRecentReqs);
+$("#reqRecent")?.addEventListener("click", async (ev) => {
+  const b = ev.target.closest(".rqcancel"); if (!b) return;
+  const card = b.closest(".reqcard"), title = card.querySelector("b").textContent;
+  if (!window.confirm(`Cancel the request for “${title}”? It is removed from Seerr.`)) return;
+  b.disabled = true; b.textContent = "Cancelling…";
+  try {
+    await post("/api/seerr/request/cancel", { id: Number(b.dataset.id) });
+    card.remove(); toast(`Cancelled “${title}”`);
+    if (!$("#reqRecent .reqcard")) $("#reqRecent").innerHTML = `<p class="muted">No requests yet.</p>`;
+  } catch (e) { b.disabled = false; b.textContent = "Cancel request"; reqNote(`Couldn't cancel “${title}”: ${e.message}`); }
 });
 
 // ---------- Activity (Tautulli: now playing + recent plays) ----------

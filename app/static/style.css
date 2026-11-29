@@ -553,3 +553,5 @@ dialog.wide { width: min(1020px, calc(100vw - 24px)); }
 @keyframes ptrspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #ptr.busy .ptr-i { animation: none; } }
 #logoutBtn .ic svg { display: block; }
+.rechead{display:flex;align-items:center;justify-content:space-between;gap:10px}.rechead h2{margin:0}
+.reqact .badge[data-state=approved]{background:#6b4fbb;color:#fff}.reqact .badge[data-state=declined],.reqact .badge[data-state=failed]{background:#a33;color:#fff}
