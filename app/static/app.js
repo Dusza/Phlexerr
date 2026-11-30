@@ -109,7 +109,7 @@ function sortView() {
 
 // ---------- Plex links ----------
 function plexUrl(i) {
-  if (!S.machineId) return null;
+  if (!S.machineId || !i.plex_key) return null;
   const base = (S.cfg.plex_link_base || "https://app.plex.tv/desktop").replace(/\/+$/, "");
   return `${base}/#!/server/${encodeURIComponent(S.machineId)}/details?key=${encodeURIComponent("/library/metadata/" + i.plex_key)}`;
 }
@@ -235,6 +235,11 @@ async function getInfo(key) {
   if (!infoCache.has(key)) infoCache.set(key, await api("/api/info/" + encodeURIComponent(key)));
   return infoCache.get(key);
 }
+async function getReqInfo(type, tmdb) {
+  const key = `rq:${type}:${tmdb}`;
+  if (!infoCache.has(key)) infoCache.set(key, await api(`/api/seerr/info?type=${encodeURIComponent(type)}&tmdb_id=${encodeURIComponent(tmdb)}`));
+  return infoCache.get(key);
+}
 function placePop(btn) {
   const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
   let x = r.right + 10;
@@ -260,15 +265,16 @@ function infoHtml(i, d) {
 }
 async function showInfo(btn, pin) {
   clearTimeout(hideTimer);
-  const i = S.byId.get(btn.closest("tr").dataset.id);
+  const rq = btn.dataset.tmdb;                               // Request-tab card: details come from Seerr, not Plex
+  const i = rq ? { title: btn.dataset.title, year: btn.dataset.year, imdb_id: btn.dataset.imdb } : S.byId.get(btn.closest("tr").dataset.id);
   if (!i) return;
   popBtn = btn; popPinned = pin;
   pop.classList.toggle("pinned", pin);
   pop.hidden = false; pop.innerHTML = `<span class="dim">Loading…</span>`; placePop(btn);
   try {
-    const d = await getInfo(i.plex_key);
+    const d = rq ? await getReqInfo(btn.dataset.type, rq) : await getInfo(i.plex_key);
     if (popBtn !== btn) return;
-    pop.innerHTML = infoHtml(i, d); placePop(btn);
+    pop.innerHTML = infoHtml(rq ? { ...i, imdb_id: d.imdb_id || i.imdb_id } : i, d); placePop(btn);
   } catch (e) { if (popBtn === btn) pop.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
 }
 function hideInfo(force) {
@@ -296,6 +302,10 @@ rowsEl.addEventListener("click", (e) => {
   clearTimeout(showTimer);
   if (popPinned && popBtn === b) hideInfo(true); else showInfo(b, true);   // click pins it open (also how touch screens use it)
 });
+const viewReqEl = $("#viewReq");
+viewReqEl.addEventListener("mouseover", (e) => { const b = e.target.closest(".info"); if (!b || popPinned) return; clearTimeout(hideTimer); clearTimeout(showTimer); showTimer = setTimeout(() => showInfo(b, false), 220); });
+viewReqEl.addEventListener("mouseout", (e) => { if (!e.target.closest(".info")) return; clearTimeout(showTimer); hideTimer = setTimeout(() => hideInfo(false), 250); });
+viewReqEl.addEventListener("click", (e) => { const b = e.target.closest(".info"); if (!b) return; e.preventDefault(); clearTimeout(showTimer); if (popPinned && popBtn === b) hideInfo(true); else showInfo(b, true); });
 document.addEventListener("click", (e) => { if (!pop.hidden && !e.target.closest("#infoPop") && !e.target.closest(".info")) hideInfo(true); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideInfo(true); });
 window.addEventListener("scroll", () => hideInfo(false), { passive: true });
@@ -850,8 +860,8 @@ function reqCard(it) {
   const label = REQ_LABEL[it.status];
   return `<div class="reqcard" data-t="${esc(it.type)}" data-id="${it.tmdb_id}">
     ${it.poster ? `<img class="mthumb" src="/api/tmdbimg/${esc(it.poster)}" alt="" loading="lazy" width="60" height="90">` : `<span class="mthumb"></span>`}
-    <div class="reqinfo"><div class="mtitle2"><b>${esc(it.title)}</b> ${it.year ? `<span class="dim">(${esc(it.year)})</span>` : ""} <span class="badge">${it.type === "movie" ? "Movie" : "Show"}</span>${it.rating ? ` <span class="dim">★ ${it.rating}</span>` : ""}</div>
-      <div class="sub">${esc(it.overview)}</div></div>
+    <div class="reqinfo"><div class="mtitle2"><b>${esc(it.title)}</b> ${it.year ? `<span class="dim">(${esc(it.year)})</span>` : ""} ${rqInfoBtn(it)} <span class="badge">${it.type === "movie" ? "Movie" : "Show"}</span></div>
+      ${rqRating(it)}<div class="sub">${esc(it.overview)}</div></div>
     <div class="reqact">${label ? `<span class="badge" data-state="${esc(it.status)}">${esc(label)}</span>` : ""}
       ${done ? "" : `<button class="btn small primary reqbtn" type="button">${it.status === "partial" ? "Request more" : "Request"}</button>`}
       ${it.item_id && S.byId.has(it.item_id) ? `<button class="btn small danger rqdelete" type="button" data-item="${esc(it.item_id)}">Delete…</button>` : ""}</div></div>`;
@@ -881,6 +891,17 @@ $("#reqRes").addEventListener("click", async (ev) => {
 });
 
 // ---------- Recent requests (who asked for what, with cancel) ----------
+// info button + IMDb rating/link shared by the Request tab's cards
+function rqInfoBtn(r) {
+  return `<button class="info" type="button" aria-label="Details" data-type="${esc(r.type)}" data-tmdb="${r.tmdb_id}" data-title="${esc(r.title)}" data-year="${esc(r.year || "")}" data-imdb="${esc(r.imdb_id || "")}">i</button>`;
+}
+function rqRating(r) {
+  const href = /^tt\d+$/.test(r.imdb_id || "") ? `https://www.imdb.com/title/${r.imdb_id}/`
+    : `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent(`${r.title} ${r.year || ""}`.trim())}`;
+  const score = r.rating ? (r.rating_src === "IMDb" ? `<span class="dim">IMDb</span> <a class="imdb" target="_blank" rel="noopener noreferrer" href="${esc(href)}" title="IMDb rating">${r.rating.toFixed(1)}</a>`
+    : `<span class="dim">${esc(r.rating_src || "TMDB")}</span> ${r.rating.toFixed(1)}`) : "";
+  return `<div class="rqrate">${score}${score ? " &middot; " : ""}<a target="_blank" rel="noopener noreferrer" href="${esc(href)}">IMDb &#8599;</a></div>`;
+}
 const RQ_LABEL = { pending: "Pending approval", approved: "Approved", partial: "Partially available", available: "Available", declined: "Declined", failed: "Failed" };
 function rqCard(r) {
   const when = r.at ? ago(r.at) : "";
@@ -888,7 +909,8 @@ function rqCard(r) {
   const del = r.item_id && S.byId.has(r.item_id) ? `<button class="btn small danger rqdelete" type="button" data-item="${esc(r.item_id)}">Delete…</button>` : "";
   return `<div class="reqcard" data-rid="${r.id}">
     ${r.poster ? `<img class="mthumb" src="/api/tmdbimg/${esc(r.poster)}" alt="" loading="lazy" width="60" height="90">` : `<span class="mthumb"></span>`}
-    <div class="reqinfo"><div class="mtitle2"><b>${esc(r.title)}</b> ${r.year ? `<span class="dim">(${esc(r.year)})</span>` : ""} <span class="badge">${r.type === "movie" ? "Movie" : "Show"}</span></div>
+    <div class="reqinfo"><div class="mtitle2"><b>${esc(r.title)}</b> ${r.year ? `<span class="dim">(${esc(r.year)})</span>` : ""} ${rqInfoBtn(r)} <span class="badge">${r.type === "movie" ? "Movie" : "Show"}</span></div>
+      ${rqRating(r)}
       <div class="sub">Requested by <b>${esc(r.by)}</b>${when ? ` &middot; ${esc(when)}` : ""}${r.seasons ? ` &middot; ${r.seasons} season${r.seasons === 1 ? "" : "s"}` : ""}</div></div>
     <div class="reqact"><span class="badge" data-state="${esc(r.state)}">${esc(RQ_LABEL[r.state] || r.state)}</span>${cancel}${del}</div></div>`;
 }
