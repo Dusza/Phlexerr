@@ -76,6 +76,8 @@ Needs Seerr; the tab is hidden without it. Type two or more letters to search Se
 
 **Browse** (under the search) shows groups of titles from Seerr, like its Discover page: Trending, Popular movies, Popular shows, Upcoming movies and shows, and streaming services (Netflix, Amazon Prime Video, Disney+, Max, Apple TV+, Hulu, Paramount+, Peacock) with a region code. Choose which rows appear in Settings, **Request tab: Browse**. Each title has the same Request, (i) and IMDb controls, and **Load more** pages further. Streaming services use Seerr's watch-provider filter, so they need a recent Seerr.
 
+**Filter and sort** (above the results, for both search and Browse): release year from/to, minimum rating, Show (everything, not in my library, or not requested yet) and sort by rating, year or title. It filters what is loaded, so use **Load more** to pull further titles into a Browse row.
+
 **Recent requests** (below the search) lists the latest 24 requests in Seerr with who made each one, when, and its state (Pending approval, Approved, Partially available, Available, Declined, Failed). **Cancel request** removes it from Seerr after a confirmation; it does not delete anything already downloaded, and available titles have no Cancel button but get **Delete…** instead (also on search results), which opens the same dialog as Prune with the same options; Keep marks and protection rules still apply. Each request (and search result) has an **(i)** button with the description, cast and runtime, plus the IMDb rating and a link to its IMDb page (the rating comes from Seerr for movies; shows fall back to TMDB's score). Filter the list by availability (All, Available, Not available, Pending approval, Declined) and by who requested it.
 
 ## History and space freed

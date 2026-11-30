@@ -337,6 +337,7 @@
         <li>Each result shows the same status Seerr does: <i>Available</i>, <i>Partially available</i>, <i>Requested</i> (approved and on its way), <i>Pending</i> (waiting for approval) or <i>Blocklisted</i>. Titles that are already available, requested or pending have no Request button, so you can't duplicate a request.</li>
         <li><b>Request</b> sends it to Seerr as the API key's user, and Seerr passes it to Radarr or Sonarr as usual. Shows are requested with all seasons. Seerr may still need to approve it.</li>
         <li>The <b>Browse</b> section shows groups of titles from Seerr (Trending, Popular, Upcoming, and streaming services such as Netflix). Pick which ones appear in <b>Settings, Request tab: Browse</b>.</li>
+        <li>Use <b>Filter</b> (year, minimum rating, not in my library) and <b>Sort</b> above the results to narrow search and Browse down to things you do not have.</li>
         <li>Nothing is requested until you press the button.</li>
         <li><b>Recent requests</b> below the search shows the latest requests in Seerr and who made them; filter by availability or by requester. <b>Cancel request</b> removes one from Seerr (after a confirmation); it does not delete anything already downloaded. Use the filters to see what is available or not, or one person's requests. Available titles have <b>Delete…</b>, which opens the same dialog as Prune.</li>
       </ul>
@@ -420,6 +421,14 @@
     <h2>Request a movie or show</h2>
     <p class="muted">Search for any title and request it through Seerr, without leaving Phlexerr. Seerr passes it on to Radarr or Sonarr as usual. Shows are requested with all seasons.</p>
     <p><input type="search" id="reqQ" placeholder="Search movies and shows…" aria-label="Search Seerr for a title" autocomplete="off" maxlength="100"></p>
+    <div class="presets-primary rqfilters" id="rfBar">
+      <span class="lbl">Filter</span>
+      <label class="rfl">Year <input type="number" id="rfYmin" min="1880" max="2100" placeholder="from" aria-label="Released from year"> <input type="number" id="rfYmax" min="1880" max="2100" placeholder="to" aria-label="Released up to year"></label>
+      <label class="rfl">Rating at least <input type="number" id="rfRate" min="0" max="10" step="0.1" placeholder="0" aria-label="Minimum rating"></label>
+      <label class="rfl">Show <select id="rfHave" aria-label="Which titles to show"><option value="all">Everything</option><option value="notlib">Not in my library</option><option value="notreq">Not requested yet</option></select></label>
+      <label class="rfl">Sort <select id="rfSort" aria-label="Sort results"><option value="default">Default order</option><option value="rating">Rating, highest first</option><option value="new">Year, newest first</option><option value="old">Year, oldest first</option><option value="title">Title A-Z</option></select></label>
+      <button class="btn small" type="button" id="rfReset" hidden>Clear</button>
+    </div>
     <div id="reqNote" class="notice" hidden role="status"></div>
     <div id="reqRes" class="reqgrid" aria-live="polite"></div>
   </section>

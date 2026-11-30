@@ -378,7 +378,7 @@ def _disc(kind):
         return "", 403
     CALLS.append({"service": "seerr", "what": "discover", "path": request.path.split("/v1")[1], "query": dict(request.args)})
     ids = [7001, 7003] if kind == "movie" else [7004]
-    res = [dict(id=i, **({"title": SEERR_TITLES[i].get("title") or SEERR_TITLES[i].get("name"), "releaseDate": "2021-01-01"} if kind == "movie" else {"name": SEERR_TITLES[i].get("name") or SEERR_TITLES[i].get("title"), "firstAirDate": "2022-01-01"}), overview="o", voteAverage=7.0) for i in ids if i in SEERR_TITLES]
+    res = [dict(id=i, **({"title": SEERR_TITLES[i].get("title") or SEERR_TITLES[i].get("name"), "releaseDate": "2021-01-01"} if kind == "movie" else {"name": SEERR_TITLES[i].get("name") or SEERR_TITLES[i].get("title"), "firstAirDate": "2022-01-01"}), overview="o", voteAverage=7.0, mediaInfo=SEERR_TITLES[i].get("mediaInfo")) for i in ids if i in SEERR_TITLES]
     return jsonify(page=1, totalPages=3, results=res)
 
 

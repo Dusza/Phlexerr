@@ -867,7 +867,43 @@ function showView(name) {
   if (rws) loadRows();
 }
 // ---------- Request tab (search Seerr, request any title) ----------
-const REQ = { t: null, n: 0 };
+const REQ = { t: null, n: 0, items: [], q: "" };
+// ---- year / rating / availability filters and sorting, applied to search results and Browse rows ----
+const RF = { ymin: "", ymax: "", rate: "", have: "all", sort: "default" };
+function rfApply(items) {
+  const ymin = parseInt(RF.ymin, 10), ymax = parseInt(RF.ymax, 10), rate = parseFloat(RF.rate);
+  let out = items.filter((it) => {
+    const y = parseInt(it.year, 10);
+    if (!isNaN(ymin) && !(y >= ymin)) return false;
+    if (!isNaN(ymax) && !(y <= ymax)) return false;
+    if (!isNaN(rate) && !((it.rating || 0) >= rate)) return false;
+    if (RF.have === "notlib" && (it.status === "available" || it.status === "partial")) return false;
+    if (RF.have === "notreq" && it.status) return false;
+    return true;
+  });
+  const by = { rating: (a, b) => (b.rating || 0) - (a.rating || 0), new: (a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0),
+               old: (a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999), title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) }[RF.sort];
+  if (by) out = out.slice().sort(by);
+  return out;
+}
+function rfRender() {
+  $("#rfReset").hidden = !(RF.ymin || RF.ymax || RF.rate || RF.have !== "all" || RF.sort !== "default");
+  const q = $("#reqQ").value.trim();
+  if (q.length >= 2 && REQ.items.length) {
+    const rows = rfApply(REQ.items);
+    $("#reqRes").innerHTML = rows.length ? rows.map(reqCard).join("") : `<p class="muted">${REQ.items.length} found, but none match the filters.</p>`;
+  }
+  if (typeof BR !== "undefined" && BR.items.length) {
+    const rows = rfApply(BR.items);
+    $("#reqBrowse").innerHTML = rows.length ? rows.map(reqCard).join("") : `<p class="muted">${BR.items.length} loaded, but none match the filters. Try Load more or clear the filters.</p>`;
+  }
+}
+for (const [id, k] of [["#rfYmin", "ymin"], ["#rfYmax", "ymax"], ["#rfRate", "rate"]]) $(id).addEventListener("input", (e) => { RF[k] = e.target.value; rfRender(); });
+for (const [id, k] of [["#rfHave", "have"], ["#rfSort", "sort"]]) $(id).addEventListener("change", (e) => { RF[k] = e.target.value; rfRender(); });
+$("#rfReset").addEventListener("click", () => { Object.assign(RF, { ymin: "", ymax: "", rate: "", have: "all", sort: "default" }); ["#rfYmin", "#rfYmax", "#rfRate"].forEach((s) => ($(s).value = "")); $("#rfHave").value = "all"; $("#rfSort").value = "default"; rfRender(); });
+function rfMarkRequested(type, id) {
+  for (const it of [...REQ.items, ...BR.items]) if (it.type === type && it.tmdb_id === id) it.status = "processing";
+}
 const REQ_LABEL = { available: "Available", partial: "Partially available", processing: "Requested", pending: "Pending", blocklisted: "Blocklisted" };
 function reqCard(it) {
   const done = ["available", "processing", "pending", "blocklisted"].includes(it.status);
@@ -884,12 +920,13 @@ function reqNote(msg) { const n = $("#reqNote"); n.hidden = !msg; n.textContent 
 async function reqSearch() {
   const q = $("#reqQ").value.trim(), n = ++REQ.n, box = $("#reqRes");
   reqNote("");
-  if (q.length < 2) { box.innerHTML = ""; return; }
+  if (q.length < 2) { REQ.items = []; box.innerHTML = ""; return; }
   try {
     const j = await api("/api/seerr/search?q=" + encodeURIComponent(q));
     if (n !== REQ.n) return;
-    box.innerHTML = j.results.length ? j.results.map(reqCard).join("") : `<p class="muted">Nothing found for “${esc(q)}”.</p>`;
-  } catch (e) { if (n === REQ.n) { box.innerHTML = ""; reqNote("Search failed: " + e.message); } }
+    REQ.items = j.results;
+    if (!j.results.length) box.innerHTML = `<p class="muted">Nothing found for “${esc(q)}”.</p>`; else rfRender();
+  } catch (e) { if (n === REQ.n) { REQ.items = []; box.innerHTML = ""; reqNote("Search failed: " + e.message); } }
 }
 $("#reqQ").addEventListener("input", () => { clearTimeout(REQ.t); REQ.t = setTimeout(reqSearch, 350); });
 for (const sel of ["#reqRes", "#reqBrowse"]) $(sel).addEventListener("click", async (ev) => {
@@ -900,12 +937,13 @@ for (const sel of ["#reqRes", "#reqBrowse"]) $(sel).addEventListener("click", as
     await post("/api/seerr/request", { type: card.dataset.t, tmdb_id: Number(card.dataset.id) });
     b.replaceWith(Object.assign(document.createElement("span"), { className: "badge", textContent: "Requested" }));
     card.querySelector(".reqact .badge")?.setAttribute("data-state", "processing");
+    rfMarkRequested(card.dataset.t, Number(card.dataset.id));
     toast(`Requested “${title}”`);
   } catch (e) { b.disabled = false; b.textContent = "Request"; reqNote(`Couldn't request “${title}”: ${e.message}`); }
 });
 
 // ---------- Browse rows (Trending, Popular, streaming services; configurable in Settings) ----------
-const BR = { rows: [], row: "", page: 0, n: 0, loaded: false };
+const BR = { rows: [], row: "", page: 0, n: 0, items: [] };
 async function loadBrowseRows() {
   try { BR.rows = (await api("/api/seerr/browse/rows")).rows; } catch (e) { BR.rows = []; }
   $("#reqBrowsePanel").hidden = !BR.rows.length;
@@ -914,14 +952,15 @@ async function loadBrowseRows() {
 }
 async function browseOpen(key, more) {
   const n = ++BR.n, box = $("#reqBrowse");
-  if (!more) { BR.row = key; BR.page = 0; box.innerHTML = `<p class="muted">Loading…</p>`; $("#reqBrowseMore").hidden = true; }
+  if (!more) { BR.row = key; BR.page = 0; BR.items = []; box.innerHTML = `<p class="muted">Loading…</p>`; $("#reqBrowseMore").hidden = true; }
   document.querySelectorAll("#reqBrowseTabs [data-brow]").forEach((b) => b.classList.toggle("active", b.dataset.brow === BR.row));
   try {
     const j = await api(`/api/seerr/browse?row=${encodeURIComponent(BR.row)}&page=${BR.page + 1}`);
     if (n !== BR.n) return;
     BR.page = j.page;
-    const html = j.results.map(reqCard).join("");
-    if (more) box.insertAdjacentHTML("beforeend", html); else box.innerHTML = html || `<p class="muted">Nothing to show here.</p>`;
+    const seen = new Set(BR.items.map((x) => x.type + x.tmdb_id));
+    BR.items.push(...j.results.filter((x) => !seen.has(x.type + x.tmdb_id)));
+    if (!BR.items.length) box.innerHTML = `<p class="muted">Nothing to show here.</p>`; else rfRender();
     $("#reqBrowseMore").hidden = !j.results.length;
   } catch (e) { if (n === BR.n) box.innerHTML = `<p class="muted">Couldn't load this row: ${esc(e.message)}</p>`; }
 }
