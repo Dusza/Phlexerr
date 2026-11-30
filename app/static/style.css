@@ -31,7 +31,12 @@ body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -ap
 header.top { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--topbar); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; flex-wrap: wrap; }
 header.top h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
 header.top .grow { flex: 1; }
+header.top h1 a.brand { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
 header.top .btn { min-width: 42px; }
+#btnTheme, #btnSettings, #logoutBtn { width: 42px; height: 42px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 17px; line-height: 1; }
+#btnTheme { font-size: 18px; }
+#btnRefresh { height: 42px; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 1500px) { #btnRefresh { width: 42px; padding: 0; } }
 header.top .btn .ic { display: none; font-size: 17px; line-height: 1; }
 #btnSettings .tx, #logoutBtn .tx { display: none; }
 #btnSettings .ic, #logoutBtn .ic { display: inline; }

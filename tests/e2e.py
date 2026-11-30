@@ -1150,15 +1150,32 @@ try:
             pgl.screenshot(path=os.path.join(shots, "leaving.png"))
             # Request tab: search Seerr and request a title from inside Phlexerr
             requests.post(MOCK + "/__reset")
-            pgl.click("#tabReq"); pgl.fill("#reqQ", "Dune"); pgl.wait_for_selector(".reqcard .reqbtn")
-            check("Dune" in pgl.inner_text(".reqcard") and pgl.is_visible(".reqcard .reqbtn"), "UI: Request tab shows search results with a Request button")
+            pgl.click("#tabReq"); pgl.fill("#reqQ", "Dune"); pgl.wait_for_selector("#reqRes .reqcard .reqbtn")
+            check("Dune" in pgl.inner_text("#reqRes .reqcard") and pgl.is_visible("#reqRes .reqcard .reqbtn"), "UI: Request tab shows search results with a Request button")
             pgl.screenshot(path=os.path.join(shots, "request.png"))
-            pgl.click(".reqcard .reqbtn >> nth=0"); pgl.wait_for_selector(".reqcard .badge:text('Requested')")
+            pgl.click("#reqRes .reqcard .reqbtn >> nth=0"); pgl.wait_for_selector("#reqRes .reqcard .badge:text('Requested')")
             rc = [c for c in requests.get(MOCK + "/__calls").json() if c.get("what") == "request"]
             check(len(rc) == 1 and rc[0]["query"].get("mediaType") == "movie" and rc[0]["query"].get("mediaId") == 5, f"UI: Request button sends the request to Seerr ({rc})")
             r = sl.post(bl + "/api/seerr/request", json={"type": "bogus", "tmdb_id": 5}); check(r.status_code == 400, "request API rejects a bad type")
             r = sl.post(bl + "/api/seerr/request", json={"type": "movie", "tmdb_id": "x"}); check(r.status_code == 400, "request API rejects a bad id")
             check(sl.get(bl + "/api/seerr/search?q=a").json() == {"results": []}, "search ignores one-letter queries")
+            # Browse rows (configurable)
+            br = sl.get(bl + "/api/seerr/browse/rows").json()["rows"]
+            check([x["key"] for x in br] == ["trending", "movies_popular", "tv_popular", "movies_upcoming"], f"Browse rows default to Trending/Popular/Upcoming ({br})")
+            bj = sl.get(bl + "/api/seerr/browse?row=movies_popular").json()
+            check(bj["page"] == 1 and bj["results"] and all(x["type"] == "movie" for x in bj["results"]) and bj["results"][0]["imdb_id"], f"Browse returns request cards ({bj['results'][:1]})")
+            check(sl.get(bl + "/api/seerr/browse?row=svc_netflix").status_code == 400, "a Browse row that isn't enabled is refused")
+            check(sl.get(bl + "/api/seerr/browse?row=trending").json()["results"] != [] and all(x["type"] in ("movie", "tv") for x in sl.get(bl + "/api/seerr/browse?row=trending").json()["results"]), "Browse drops non-title results (people)")
+            r = sl.post(bl + "/api/settings", json={"values": {"browse_rows": "svc_netflix,bogus"}}); check(r.status_code == 400, "settings reject an unknown Browse row")
+            r = sl.post(bl + "/api/settings", json={"values": {"browse_rows": "trending,svc_netflix", "browse_region": "gb"}}); check(r.status_code == 200, "settings accept Browse rows and a region")
+            nj = sl.get(bl + "/api/seerr/browse?row=svc_netflix").json()
+            dc = [c for c in requests.get(MOCK + "/__calls").json() if c.get("what") == "discover" and c["query"].get("watchProviders") == "8"]
+            check(len(dc) == 2 and dc[0]["query"].get("watchRegion") == "GB" and {x["type"] for x in nj["results"]} == {"movie", "tv"}, f"a streaming-service row asks Seerr for movies and shows by provider and region ({dc})")
+            pgl.reload(); pgl.click("#tabReq"); pgl.wait_for_selector("#reqBrowseTabs [data-brow=svc_netflix]")
+            pgl.click("#reqBrowseTabs [data-brow=svc_netflix]"); pgl.wait_for_selector("#reqBrowse .reqcard")
+            check(pgl.is_visible("#reqBrowsePanel") and pgl.locator("#reqBrowseTabs [data-brow]").count() == 2 and pgl.locator("#reqBrowse .reqcard").count() >= 2, "UI: Browse shows the configured rows and their titles")
+            pgl.screenshot(path=os.path.join(shots, "request-browse.png"))
+            sl.post(bl + "/api/settings", json={"values": {"browse_rows": "trending,movies_popular,tv_popular,movies_upcoming", "browse_region": "US"}})
             # Recent requests: who asked, and cancel
             requests.post(MOCK + "/test/reset_seerr")
             rr = sl.get(bl + "/api/seerr/requests").json()["requests"]
@@ -1190,6 +1207,13 @@ try:
             cc = [c for c in requests.get(MOCK + "/__calls").json() if c.get("what") == "cancel"]
             check(len(cc) == 1 and cc[0]["query"]["id"] == 801 and "erin" in pgl.inner_text("#reqRecent") and "dave" not in pgl.inner_text("#reqRecent"), f"UI: Cancel removes the request in Seerr ({cc})")
             r = sl.post(bl + "/api/seerr/request/cancel", json={"id": "x"}); check(r.status_code == 400, "cancel API rejects a bad id")
+            pgl.click("#homeLink"); pgl.wait_for_selector("#viewMain:not([hidden])")
+            check(pgl.is_visible("#rows") and not pgl.is_visible("#viewReq"), "UI: the logo always returns to the home (Prune) screen")
+            pgl.click("#rows tr[data-id] .rowchk >> nth=1"); pgl.click("#btnDelete"); pgl.wait_for_selector("#dlgDelete[open]")
+            check(all(pgl.is_checked(s) for s in ("#oArr", "#oExcl", "#oSeerr", "#oPlex", "#oPlexDel")), "UI: delete options are all ticked by default")
+            pgl.click("#delCancel"); pgl.click("#rows tr[data-id] .rowchk >> nth=1")
+            sizes = {pgl.evaluate("(s) => { const r = document.querySelector(s).getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }", s) for s in ("#btnTheme", "#btnSettings", "#logoutBtn")}
+            check(len(sizes) == 1, f"UI: the header icon buttons are all the same size ({sizes})")
             # Protect export / import in the UI
             pgl.click("#tabProt"); pgl.wait_for_selector("#rExport")
             check(pgl.get_attribute("#rExport", "href") == "/api/rules/export" and pgl.is_visible("#rImport"), "UI: Protect has Export and Import buttons")

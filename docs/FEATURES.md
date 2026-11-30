@@ -74,6 +74,8 @@ The Activity tab reads Tautulli: a live "Now playing" panel (updates by itself e
 
 Needs Seerr; the tab is hidden without it. Type two or more letters to search Seerr's catalogue for movies and shows. Each result shows Seerr's own status: **Available**, **Partially available**, **Requested** (approved and processing), **Pending** (waiting for approval) or **Blocklisted**. Titles that are already available, requested or pending have no button, so a request can't be duplicated. **Request** sends it to Seerr as the API key's user, which passes it on to Radarr or Sonarr; shows are requested with all seasons. Nothing is requested until you press the button.
 
+**Browse** (under the search) shows groups of titles from Seerr, like its Discover page: Trending, Popular movies, Popular shows, Upcoming movies and shows, and streaming services (Netflix, Amazon Prime Video, Disney+, Max, Apple TV+, Hulu, Paramount+, Peacock) with a region code. Choose which rows appear in Settings, **Request tab: Browse**. Each title has the same Request, (i) and IMDb controls, and **Load more** pages further. Streaming services use Seerr's watch-provider filter, so they need a recent Seerr.
+
 **Recent requests** (below the search) lists the latest 24 requests in Seerr with who made each one, when, and its state (Pending approval, Approved, Partially available, Available, Declined, Failed). **Cancel request** removes it from Seerr after a confirmation; it does not delete anything already downloaded, and available titles have no Cancel button but get **Delete…** instead (also on search results), which opens the same dialog as Prune with the same options; Keep marks and protection rules still apply. Each request (and search result) has an **(i)** button with the description, cast and runtime, plus the IMDb rating and a link to its IMDb page (the rating comes from Seerr for movies; shows fall back to TMDB's score). Filter the list by availability (All, Available, Not available, Pending approval, Declined) and by who requested it.
 
 ## History and space freed
@@ -102,7 +104,7 @@ You only need `docker build` again if `Dockerfile` or `requirements.txt` change.
 
 Options in the dialog:
 
-1. **Remove from Radarr / Sonarr** and delete the files (`deleteFiles=true`), optionally adding an import exclusion.
+1. **Remove from Radarr / Sonarr** and delete the files (`deleteFiles=true`), adding an import exclusion (all options are ticked by default; untick any you do not want).
 2. **Remove from Seerr**: deletes the media record and its requests so it can be requested again.
 3. **Scan Plex and empty trash** afterwards (runs in the background once the scan finishes).
 4. **Delete through Plex** for items Radarr/Sonarr don't manage. This needs *Settings → Library → Allow media deletion* in Plex.

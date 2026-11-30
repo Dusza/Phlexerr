@@ -373,6 +373,37 @@ def test_reset_seerr():
     return "", 200
 
 
+def _disc(kind):
+    if not need("X-Api-Key", SEERR_KEY):
+        return "", 403
+    CALLS.append({"service": "seerr", "what": "discover", "path": request.path.split("/v1")[1], "query": dict(request.args)})
+    ids = [7001, 7003] if kind == "movie" else [7004]
+    res = [dict(id=i, **({"title": SEERR_TITLES[i].get("title") or SEERR_TITLES[i].get("name"), "releaseDate": "2021-01-01"} if kind == "movie" else {"name": SEERR_TITLES[i].get("name") or SEERR_TITLES[i].get("title"), "firstAirDate": "2022-01-01"}), overview="o", voteAverage=7.0) for i in ids if i in SEERR_TITLES]
+    return jsonify(page=1, totalPages=3, results=res)
+
+
+@app.get("/seerr/api/v1/discover/trending")
+def seerr_disc_trending():
+    r = _disc("movie")
+    return r if isinstance(r, tuple) else jsonify(results=[dict(x, mediaType="movie") for x in r.json["results"]] + [{"id": 5, "mediaType": "person", "name": "x"}])
+
+
+@app.get("/seerr/api/v1/discover/movies")
+def seerr_disc_movies(): return _disc("movie")
+
+
+@app.get("/seerr/api/v1/discover/movies/upcoming")
+def seerr_disc_movies_up(): return _disc("movie")
+
+
+@app.get("/seerr/api/v1/discover/tv")
+def seerr_disc_tv(): return _disc("tv")
+
+
+@app.get("/seerr/api/v1/discover/tv/upcoming")
+def seerr_disc_tv_up(): return _disc("tv")
+
+
 @app.get("/seerr/api/v1/movie/<int:tid>/ratingscombined")
 def seerr_ratings(tid):
     if not need("X-Api-Key", SEERR_KEY):
