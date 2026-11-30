@@ -562,3 +562,5 @@ dialog.wide { width: min(1020px, calc(100vw - 24px)); }
 .reqact .badge[data-state=approved]{background:#6b4fbb;color:#fff}.reqact .badge[data-state=declined],.reqact .badge[data-state=failed]{background:#a33;color:#fff}
 .rqfilters{margin:10px 0 6px}.rqfilters .rqby{margin-left:12px}.rqfilters select{font:inherit;font-size:13.5px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text)}
 .rqrate{font-size:13px;margin:2px 0 4px}.rqrate a{color:inherit}.rqrate a.imdb{text-decoration:underline dotted}
+.rfl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}.rfl input,.rfl select{font:inherit;font-size:13.5px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text)}.rfl input[type=number]{width:74px}
+#rfBar{margin:10px 0}
