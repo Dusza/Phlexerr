@@ -325,6 +325,11 @@ class Seerr(Http):
     def title_info(self, media_type, tmdb_id):
         return self.get(f"/{'movie' if media_type == 'movie' else 'tv'}/{int(tmdb_id)}")
 
+    def imdb_rating(self, tmdb_id):
+        """IMDb score for a movie from Seerr's combined ratings (None when Seerr has none)."""
+        v = ((self.get(f"/movie/{int(tmdb_id)}/ratingscombined") or {}).get("imdb") or {}).get("criticsScore")
+        return round(float(v), 1) if isinstance(v, (int, float)) and v else None
+
     def cancel_request(self, request_id):
         self.req("DELETE", f"/request/{int(request_id)}")
 

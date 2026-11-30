@@ -997,8 +997,12 @@ def api_seerr_search():
     except ApiError as ex:
         return jsonify(error=str(ex)), 502
     out = [c for c in (_seerr_card(r) for r in raw) if c][:24]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        extras = list(ex.map(lambda c: _req_extra(clients.Seerr(cfg), c["type"], c["tmdb_id"]), out))
     have = _report_ids_by_tmdb()
-    for c in out:
+    for c, xt in zip(out, extras):
+        c.update(imdb_id=xt["imdb_id"], rating=xt["rating"] or c.get("rating") or None, rating_src=xt["rating_src"] or ("TMDB" if c.get("rating") else None))
         c["item_id"] = have.get((c["type"], str(c["tmdb_id"]))) if c["status"] in ("available", "partial") else None
     return _nocache(jsonify(results=out))
 
@@ -1042,6 +1046,38 @@ def _req_title(sc, kind, tmdb):
     return d
 
 
+_req_rating_cache = {}
+
+
+def _req_rating(sc, kind, tmdb, d):
+    """(imdb_rating, source): IMDb via Seerr for movies, else Plex/Radarr's value if it's in the report, else TMDB's score."""
+    hit = _req_rating_cache.get((kind, tmdb))
+    if hit and hit[0] > time.time():
+        return hit[1]
+    val = None
+    if kind == "movie":
+        try:
+            r = sc.imdb_rating(tmdb)
+            val = (r, "IMDb") if r else None
+        except ApiError:
+            val = None
+    if not val:
+        v = d.get("voteAverage")
+        val = (round(float(v), 1), "TMDB") if isinstance(v, (int, float)) and v else (None, None)
+    _req_rating_cache[(kind, tmdb)] = (time.time() + 6 * 3600, val)
+    if len(_req_rating_cache) > 2000:
+        _req_rating_cache.clear()
+    return val
+
+
+def _req_extra(sc, kind, tmdb):
+    """imdb_id + rating for a Request-tab card."""
+    d = _req_title(sc, kind, tmdb)
+    imdb = ((d.get("externalIds") or {}).get("imdbId") or "")
+    rating, src = _req_rating(sc, kind, tmdb, d)
+    return {"imdb_id": imdb if re.fullmatch(r"tt\d{5,12}", imdb) else None, "rating": rating, "rating_src": src}
+
+
 def _req_who(u):
     u = u or {}
     return (u.get("displayName") or u.get("plexUsername") or u.get("username") or (u.get("email") or "").split("@")[0] or "Unknown")[:60]
@@ -1062,6 +1098,35 @@ def _report_ids_by_tmdb():
     return {("movie" if i.get("type") == "movie" else "tv", str(i["tmdb_id"])): i["id"] for i in items if i.get("tmdb_id")}
 
 
+@app.get("/api/seerr/info")
+def api_seerr_info():
+    """Description and details for the info popover on Request-tab cards (from Seerr/TMDB)."""
+    if not cfg.services()["seerr"]:
+        return jsonify(error="Seerr isn't configured (Settings)"), 400
+    kind = "movie" if request.args.get("type") == "movie" else "tv"
+    try:
+        tmdb = int(request.args.get("tmdb_id"))
+    except (TypeError, ValueError):
+        return jsonify(error="bad id"), 400
+    sc = clients.Seerr(cfg)
+    d = _req_title(sc, kind, tmdb)
+    if not d:
+        return jsonify(error="no details available for this title"), 404
+    crew = (d.get("credits") or {}).get("crew") or []
+    cast = (d.get("credits") or {}).get("cast") or []
+    rt = d.get("runtime") if kind == "movie" else (d.get("episodeRunTime") or [None])[0]
+    rel = (d.get("releaseDate") if kind == "movie" else d.get("firstAirDate")) or ""
+    return jsonify({
+        "title": d.get("title") or d.get("name"), "year": rel[:4] or None, "summary": (d.get("overview") or "").strip(),
+        "tagline": (d.get("tagline") or "").strip(), "genres": [g.get("name") for g in (d.get("genres") or []) if g.get("name")][:6],
+        "content_rating": None, "runtime_min": rt if isinstance(rt, int) and rt else None,
+        "studio": ((d.get("productionCompanies") or d.get("networks") or [{}])[0] or {}).get("name"),
+        "directors": [c["name"] for c in crew if c.get("job") == "Director" and c.get("name")][:3],
+        "cast": [c["name"] for c in cast if c.get("name")][:6],
+        "seasons": d.get("numberOfSeasons") if kind == "tv" else None, "episodes": d.get("numberOfEpisodes") if kind == "tv" else None,
+        "released": rel or None, **_req_extra(sc, kind, tmdb)})
+
+
 @app.get("/api/seerr/requests")
 def api_seerr_requests():
     """The most recent Seerr requests with who made them, so they can be reviewed (and cancelled) from the Request tab."""
@@ -1076,9 +1141,10 @@ def api_seerr_requests():
     jobs = [(("movie" if r.get("type") == "movie" else "tv"), int((r.get("media") or {}).get("tmdbId") or 0)) for r in raw]
     with ThreadPoolExecutor(max_workers=6) as ex:
         details = list(ex.map(lambda j: _req_title(sc, *j) if j[1] else {}, jobs))
+        extras = list(ex.map(lambda j: _req_extra(sc, *j) if j[1] else {}, jobs))
     have = _report_ids_by_tmdb()
     out = []
-    for r, (kind, tmdb), d in zip(raw, jobs, details):
+    for r, (kind, tmdb), d, xt in zip(raw, jobs, details, extras):
         if not r.get("id"):
             continue
         mst = (r.get("media") or {}).get("status")
@@ -1102,7 +1168,8 @@ def api_seerr_requests():
                     "title": d.get("title") or d.get("name") or f"TMDB {tmdb}", "year": (dt or "")[:4],
                     "poster": poster if re.fullmatch(r"[A-Za-z0-9_-]{5,60}\.(jpg|png)", poster) else "",
                     "by": _req_who(r.get("requestedBy")), "at": _req_ts(r.get("createdAt")), "seasons": seasons,
-                    "item_id": have.get((kind, str(tmdb))) if state in ("available", "partial") else None})
+                    "item_id": have.get((kind, str(tmdb))) if state in ("available", "partial") else None,
+                    "imdb_id": xt.get("imdb_id"), "rating": xt.get("rating"), "rating_src": xt.get("rating_src")})
     return _nocache(jsonify(requests=out))
 
 

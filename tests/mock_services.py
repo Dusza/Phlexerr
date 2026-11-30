@@ -354,7 +354,7 @@ def tmdb_img(name):
 
 SEERR_TITLES = {
     1003: {"title": "Half Watched Movie", "releaseDate": "2018-03-01"},
-    7001: {"title": "Wanted Movie", "releaseDate": "2021-06-01", "voteAverage": 6.9, "posterPath": "/abcdef123.jpg"},
+    7001: {"title": "Wanted Movie", "releaseDate": "2021-06-01", "voteAverage": 6.9, "posterPath": "/abcdef123.jpg", "overview": "A movie everyone wants.", "tagline": "Wanted by all", "runtime": 118, "genres": [{"name": "Action"}, {"name": "Comedy"}], "credits": {"cast": [{"name": "Ann Actor"}], "crew": [{"name": "Dee Rector", "job": "Director"}]}},
     7002: {"title": "Already Requested Movie", "releaseDate": "2020-01-01", "mediaInfo": {"status": 2, "requests": [{"id": 1}]}},
     7003: {"title": "Available Movie", "releaseDate": "2019-01-01", "mediaInfo": {"status": 5}},
     7004: {"name": "Wanted Show", "firstAirDate": "2022-03-15", "voteAverage": 8.2, "genres": [{"id": 16, "name": "Animation"}, {"id": 35, "name": "Comedy"}]},
@@ -371,6 +371,13 @@ def test_reset_seerr():
     SEERR_TITLES.clear()
     SEERR_TITLES.update(_copy.deepcopy(_SEERR_TITLES0))
     return "", 200
+
+
+@app.get("/seerr/api/v1/movie/<int:tid>/ratingscombined")
+def seerr_ratings(tid):
+    if not need("X-Api-Key", SEERR_KEY):
+        return "", 403
+    return jsonify(imdb={"title": "x", "criticsScore": 7.4}) if tid == 7001 else jsonify({})
 
 
 @app.get("/seerr/api/v1/<kind>/<int:tid>")
