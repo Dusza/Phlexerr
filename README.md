@@ -85,7 +85,7 @@ Cleaning up is half the story. Phlexerr also lets you **design the rows on your 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/request.png" alt="Request tab with Seerr-style status badges"><br><b>Request</b><br>Search any movie or show and request it through Seerr, see who requested what recently, and cancel requests. Status badges (Available, Pending, Requested, Partially available) match what Seerr shows.</td>
+    <td width="50%"><img src="docs/images/request.png" alt="Request tab with Seerr-style status badges"><br><b>Request</b><br>Search any movie or show and request it through Seerr, browse Seerr-style groups such as Trending or Netflix (you choose which), see who requested what recently, and cancel requests. Status badges (Available, Pending, Requested, Partially available) match what Seerr shows.</td>
     <td width="50%"><img src="docs/images/history.png" alt="History tab with space freed"><br><b>History</b><br>Everything you've deleted, the space freed, and a one-click Re-request if you change your mind.</td>
   </tr>
   <tr>

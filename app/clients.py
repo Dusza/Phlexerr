@@ -325,6 +325,9 @@ class Seerr(Http):
     def title_info(self, media_type, tmdb_id):
         return self.get(f"/{'movie' if media_type == 'movie' else 'tv'}/{int(tmdb_id)}")
 
+    def discover(self, path, **params):
+        return self.get(path, **params).get("results", []) or []
+
     def imdb_rating(self, tmdb_id):
         """IMDb score for a movie from Seerr's combined ratings (None when Seerr has none)."""
         v = ((self.get(f"/movie/{int(tmdb_id)}/ratingscombined") or {}).get("imdb") or {}).get("criticsScore")

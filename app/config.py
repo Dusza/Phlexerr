@@ -63,6 +63,7 @@ class Config:
         self.secret_key = _s("SECRET_KEY")
         self.cookie_secure = _b("COOKIE_SECURE", False)  # set true behind HTTPS (Cloudflare tunnel)
         self.refresh_hours = max(0, min(168, _i("REFRESH_HOURS", 0)))  # 0 = only when you click Refresh data
+        self.browse_raw = {}  # Request tab "Browse" rows
         self.leaving_raw = {}  # "Leaving Soon" row settings (saved from the Settings page)
         self.tb_raw = {}  # "released on this day" row settings (saved from the Settings page)
         self.trust_proxy = _b("TRUST_PROXY", False)  # honour X-Forwarded-* / CF-Connecting-IP
@@ -87,6 +88,9 @@ class Config:
                   "throwback_genres", "throwback_genre_mode", "throwback_tags"):
             if isinstance(d.get(k), str):
                 self.tb_raw[k] = d[k].strip()
+        for k in ("browse_rows", "browse_region"):
+            if isinstance(d.get(k), str):
+                self.browse_raw[k] = d[k].strip()
         for k in ("leaving_enabled", "leaving_name", "leaving_days", "leaving_pin"):
             if isinstance(d.get(k), str):
                 self.leaving_raw[k] = d[k].strip()

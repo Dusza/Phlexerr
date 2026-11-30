@@ -629,10 +629,10 @@ function openDelete(ids) {
     ${skipped ? `<div class="notice warn">${skipped} protected item${skipped === 1 ? " was" : "s were"} left out of this selection.</div>` : ""}
     <div class="list">${list}</div>
     <label class="opt ${hasArr ? "" : "off"}"><input type="checkbox" id="oArr" ${hasArr ? "checked" : "disabled"}><span><b>Remove from Radarr / Sonarr</b> and delete the files<small>${hasArr ? `${items.length - noArr} of ${items.length} are managed by Radarr/Sonarr.` : "Radarr/Sonarr aren't connected (add them in Settings to use this)."}</small></span></label>
-    <label class="opt ${hasArr ? "" : "off"}"><input type="checkbox" id="oExcl" ${hasArr ? "" : "disabled"}><span>Also add to the import exclusion list<small>Stops lists/RSS from re-adding it automatically.</small></span></label>
+    <label class="opt ${hasArr ? "" : "off"}"><input type="checkbox" id="oExcl" ${hasArr ? "checked" : "disabled"}><span>Also add to the import exclusion list<small>Stops lists/RSS from re-adding it automatically.</small></span></label>
     <label class="opt ${hasSeerr ? "" : "off"}"><input type="checkbox" id="oSeerr" ${hasSeerr ? "checked" : "disabled"}><span><b>Remove from Seerr</b> (clears the request so it can be requested again)<small>${hasSeerr ? `${withSeerr} of ${items.length} have a Seerr record.` : "Seerr isn't connected (add it in Settings to use this)."}</small></span></label>
     <label class="opt"><input type="checkbox" id="oPlex" checked><span><b>Scan Plex library and empty trash</b> afterwards</span></label>
-    <label class="opt"><input type="checkbox" id="oPlexDel" ${noArr ? "checked" : ""}><span>Delete through Plex when not removed via Radarr/Sonarr<small>${noArr} selected item${noArr === 1 ? " isn't" : "s aren't"} in Radarr/Sonarr. Requires “Allow media deletion” in Plex settings.</small></span></label>
+    <label class="opt"><input type="checkbox" id="oPlexDel" checked><span>Delete through Plex when not removed via Radarr/Sonarr<small>${noArr} selected item${noArr === 1 ? " isn't" : "s aren't"} in Radarr/Sonarr. Requires “Allow media deletion” in Plex settings.</small></span></label>
     ${dry ? "" : isLargeBatch
       ? `<div class="confirm-box"><p>You are about to delete <b>${items.length} items</b> (${fmtSize(total)}). Type <b>DELETE ${items.length}</b> to confirm:</p><input type="text" id="oConfirmText" placeholder="DELETE ${items.length}" autocomplete="off" spellcheck="false"></div>`
       : `<label class="confirm-box"><input type="checkbox" id="oConfirm"> <span>I understand ${items.length === 1 ? "this item and its files" : `these ${items.length} items and their files`} (${fmtSize(total)}) will be permanently deleted.</span></label>`}`;
@@ -688,6 +688,19 @@ function throwbackValues() {
   return { throwback_enabled: String($("#s_tb_enabled").checked), throwback_name: $("#s_tb_name").value.trim(), throwback_scope: $("#s_tb_scope").value,
            throwback_min_years: $("#s_tb_min").value.trim(), throwback_max_years: $("#s_tb_max").value.trim(), throwback_min_rating: $("#s_tb_rating").value.trim(),
            throwback_limit: $("#s_tb_limit").value.trim(), throwback_genres: $("#s_tb_genres").value.trim(), throwback_genre_mode: $("#s_tb_gmode").value, throwback_tags: $("#s_tb_tags").value.trim(), throwback_before: $("#s_tb_before").value.trim(), throwback_after: $("#s_tb_after").value.trim(), throwback_order: $("#s_tb_order").value, throwback_pin: String($("#s_tb_pin").checked) };
+}
+function browseValues() {
+  return { browse_rows: [...document.querySelectorAll(".s_brow:checked")].map((c) => c.value).join(","), browse_region: $("#s_br_region").value.trim() };
+}
+function browseHtml(cur) {
+  const on = new Set((cur.browse_rows || "").split(","));
+  const box = (k, l) => `<label class="check" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" class="s_brow" value="${k}" ${on.has(k) ? "checked" : ""}> ${esc(l)}</label>`;
+  return `<fieldset class="svc"><legend>Request tab: Browse <span class="dim">(needs Seerr)</span></legend>
+    <div class="muted" style="grid-column:1/-1">Pick the groups of titles shown under <b>Browse</b> on the Request tab, like Seerr's Discover page. Streaming services need a recent Seerr (they use its watch-provider filter).</div>
+    ${[["trending", "Trending"], ["movies_popular", "Popular movies"], ["tv_popular", "Popular shows"], ["movies_upcoming", "Upcoming movies"], ["tv_upcoming", "Upcoming shows"]].map(([k, l]) => box(k, l)).join("")}
+    ${[["svc_netflix", "Netflix"], ["svc_prime", "Amazon Prime Video"], ["svc_disney", "Disney+"], ["svc_max", "Max"], ["svc_apple", "Apple TV+"], ["svc_hulu", "Hulu"], ["svc_paramount", "Paramount+"], ["svc_peacock", "Peacock"]].map(([k, l]) => box(k, l)).join("")}
+    <label>Streaming region (two-letter country code)<input type="text" id="s_br_region" maxlength="2" value="${esc(cur.browse_region || "US")}" style="width:70px;text-transform:uppercase"></label>
+  </fieldset>`;
 }
 function leavingValues() {
   return { leaving_enabled: String($("#s_lv_enabled").checked), leaving_name: $("#s_lv_name").value.trim(), leaving_days: $("#s_lv_days").value.trim(), leaving_pin: String($("#s_lv_pin").checked) };
@@ -761,7 +774,7 @@ function settingsValues(svcOnly) {
     out[s.url] = $("#s_" + s.url).value.trim();
     out[s.key] = $("#s_" + s.key).value.trim(); // blank = keep saved key
   }
-  if (!svcOnly) { out.plex_libraries = $("#s_plex_libraries").value.trim(); out.plex_link_base = $("#s_plex_link_base").value.trim(); out.refresh_hours = $("#s_refresh_hours").value; Object.assign(out, throwbackValues(), leavingValues()); }
+  if (!svcOnly) { out.plex_libraries = $("#s_plex_libraries").value.trim(); out.plex_link_base = $("#s_plex_link_base").value.trim(); out.refresh_hours = $("#s_refresh_hours").value; Object.assign(out, browseValues(), throwbackValues(), leavingValues()); }
   return out;
 }
 
@@ -779,6 +792,7 @@ async function openSettings() {
       <div class="muted" style="grid-column:1/-1">A refresh reads Plex, Tautulli, Radarr, Sonarr and Seerr (and cast/crew for new items). It never deletes anything. It waits 15 minutes after a deletion, and an open page updates itself when it finishes.</div></fieldset>
       ${throwbackHtml(cur)}
       ${leavingHtml(cur)}
+      ${browseHtml(cur)}
       <fieldset class="svc"><legend>Plex links <span class='dim'>(optional)</span></legend>
       <label>Where “open in Plex” links go. Blank = Plex's hosted app (https://app.plex.tv/desktop), which works anywhere you're signed in. For LAN-only use, enter your server, e.g. http://192.168.1.10:32400/web<input type="text" id="s_plex_link_base" value="${esc(cur.plex_link_base)}" placeholder="https://app.plex.tv/desktop" autocomplete="off" spellcheck="false"></label></fieldset>
       <div id="setErr" class="notice err" hidden></div>`;
@@ -846,7 +860,7 @@ function showView(name) {
   $("#tabHist").classList.toggle("active", hist);
   $("#tabProt").classList.toggle("active", prot);
   document.body.classList.toggle("view-hist", hist || prot || rws || hlp || act || req);
-  if (req) { setTimeout(() => $("#reqQ").focus(), 0); loadRecentReqs(); }
+  if (req) { setTimeout(() => $("#reqQ").focus(), 0); loadBrowseRows(); loadRecentReqs(); }
   if (act) actStart();
   if (hist) loadHistory(true);
   if (prot) loadRules();
@@ -878,7 +892,7 @@ async function reqSearch() {
   } catch (e) { if (n === REQ.n) { box.innerHTML = ""; reqNote("Search failed: " + e.message); } }
 }
 $("#reqQ").addEventListener("input", () => { clearTimeout(REQ.t); REQ.t = setTimeout(reqSearch, 350); });
-$("#reqRes").addEventListener("click", async (ev) => {
+for (const sel of ["#reqRes", "#reqBrowse"]) $(sel).addEventListener("click", async (ev) => {
   const b = ev.target.closest(".reqbtn"); if (!b) return;
   const card = b.closest(".reqcard"), title = card.querySelector("b").textContent;
   b.disabled = true; b.textContent = "Requesting…";
@@ -889,6 +903,30 @@ $("#reqRes").addEventListener("click", async (ev) => {
     toast(`Requested “${title}”`);
   } catch (e) { b.disabled = false; b.textContent = "Request"; reqNote(`Couldn't request “${title}”: ${e.message}`); }
 });
+
+// ---------- Browse rows (Trending, Popular, streaming services; configurable in Settings) ----------
+const BR = { rows: [], row: "", page: 0, n: 0, loaded: false };
+async function loadBrowseRows() {
+  try { BR.rows = (await api("/api/seerr/browse/rows")).rows; } catch (e) { BR.rows = []; }
+  $("#reqBrowsePanel").hidden = !BR.rows.length;
+  $("#reqBrowseTabs").innerHTML = BR.rows.map((r) => `<button class="btn small${r.key === BR.row ? " active" : ""}" type="button" data-brow="${esc(r.key)}" role="tab">${esc(r.label)}</button>`).join("");
+  if (BR.rows.length && !BR.rows.some((r) => r.key === BR.row)) browseOpen(BR.rows[0].key);
+}
+async function browseOpen(key, more) {
+  const n = ++BR.n, box = $("#reqBrowse");
+  if (!more) { BR.row = key; BR.page = 0; box.innerHTML = `<p class="muted">Loading…</p>`; $("#reqBrowseMore").hidden = true; }
+  document.querySelectorAll("#reqBrowseTabs [data-brow]").forEach((b) => b.classList.toggle("active", b.dataset.brow === BR.row));
+  try {
+    const j = await api(`/api/seerr/browse?row=${encodeURIComponent(BR.row)}&page=${BR.page + 1}`);
+    if (n !== BR.n) return;
+    BR.page = j.page;
+    const html = j.results.map(reqCard).join("");
+    if (more) box.insertAdjacentHTML("beforeend", html); else box.innerHTML = html || `<p class="muted">Nothing to show here.</p>`;
+    $("#reqBrowseMore").hidden = !j.results.length;
+  } catch (e) { if (n === BR.n) box.innerHTML = `<p class="muted">Couldn't load this row: ${esc(e.message)}</p>`; }
+}
+$("#reqBrowseTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-brow]"); if (b) browseOpen(b.dataset.brow); });
+$("#reqBrowseMore").addEventListener("click", () => browseOpen(BR.row, true));
 
 // ---------- Recent requests (who asked for what, with cancel) ----------
 // info button + IMDb rating/link shared by the Request tab's cards
@@ -1092,6 +1130,11 @@ document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () 
   history.replaceState(null, "", HASHES[v] || location.pathname);
   showView(v);
 }));
+$("#homeLink").addEventListener("click", (e) => {      // the logo always returns to the home screen (Prune)
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;     // let "open in new tab" work
+  e.preventDefault(); hideInfo(true);
+  history.replaceState(null, "", location.pathname); showView("main"); window.scrollTo({ top: 0 });
+});
 window.addEventListener("hashchange", () => {
   if (location.hash && !Object.values(HASHES).includes(location.hash)) return;   // in-page anchors (help contents, skip link) must not switch tabs
   showView(viewFromHash());

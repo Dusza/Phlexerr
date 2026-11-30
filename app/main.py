@@ -14,7 +14,7 @@ from datetime import timedelta
 from flask import Flask, Response, jsonify, redirect, render_template_string, request, send_from_directory, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import clients, collector, deleter, extlists, leaving, rows, rules, store, throwback
+from . import browse, clients, collector, deleter, extlists, leaving, rows, rules, store, throwback
 from .clients import ApiError, Plex, Tautulli
 from .config import Config
 
@@ -174,7 +174,7 @@ URL_RE = re.compile(r"^https?://[^\s]+$")
 def _validate(values):
     """Return an error string, or None if the submitted settings look sane."""
     for k, v in values.items():
-        if k not in Config.URL_FIELDS + Config.SECRET_FIELDS + ("plex_libraries", "refresh_hours") + throwback.FIELDS + leaving.FIELDS:
+        if k not in Config.URL_FIELDS + Config.SECRET_FIELDS + ("plex_libraries", "refresh_hours") + throwback.FIELDS + leaving.FIELDS + browse.FIELDS:
             return f"unknown setting: {k}"
         if not isinstance(v, str) or len(v) > 500:
             return f"invalid value for {k}"
@@ -186,7 +186,8 @@ def _validate(values):
         if k in Config.SECRET_FIELDS and any(c.isspace() or ord(c) < 32 for c in v):
             return f"{k.split('_')[0].title()} key/token must not contain spaces or line breaks"
     return throwback.validate({k: v for k, v in values.items() if k in throwback.FIELDS}) or \
-        leaving.validate({k: v for k, v in values.items() if k in leaving.FIELDS})
+        leaving.validate({k: v for k, v in values.items() if k in leaving.FIELDS}) or \
+        browse.validate({k: v for k, v in values.items() if k in browse.FIELDS})
 
 
 @app.get("/api/settings")
@@ -196,6 +197,7 @@ def api_settings_get():
     out["refresh_hours"] = str(cfg.refresh_hours)
     out.update({**throwback.DEFAULTS, **cfg.tb_raw})
     out.update({**leaving.DEFAULTS, **cfg.leaving_raw})
+    out.update({**browse.DEFAULTS, **cfg.browse_raw})
     for k in Config.SECRET_FIELDS:  # secrets are write-only: the browser only learns whether one is set
         out[k] = {"set": bool(getattr(cfg, k))}
     return jsonify(out)
@@ -985,6 +987,26 @@ def _seerr_card(r):
             "poster": poster if re.fullmatch(r"[A-Za-z0-9_-]{5,60}\.(jpg|png)", poster) else "", "status": st}
 
 
+def _seerr_cards(raw, default_kind):
+    """Seerr result dicts -> Request-tab cards with IMDb id/rating and (for available titles) the Prune item to delete."""
+    from concurrent.futures import ThreadPoolExecutor
+    out = []
+    for r in raw:
+        if default_kind and not r.get("mediaType"):
+            r = {**r, "mediaType": default_kind}
+        c = _seerr_card(r)
+        if c:
+            out.append(c)
+    sc = clients.Seerr(cfg)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        extras = list(ex.map(lambda c: _req_extra(sc, c["type"], c["tmdb_id"]), out))
+    have = _report_ids_by_tmdb()
+    for c, xt in zip(out, extras):
+        c.update(imdb_id=xt["imdb_id"], rating=xt["rating"] or c.get("rating") or None, rating_src=xt["rating_src"] or ("TMDB" if c.get("rating") else None))
+        c["item_id"] = have.get((c["type"], str(c["tmdb_id"]))) if c["status"] in ("available", "partial") else None
+    return out
+
+
 @app.get("/api/seerr/search")
 def api_seerr_search():
     if not cfg.services()["seerr"]:
@@ -996,14 +1018,7 @@ def api_seerr_search():
         raw = clients.Seerr(cfg).search(q)
     except ApiError as ex:
         return jsonify(error=str(ex)), 502
-    out = [c for c in (_seerr_card(r) for r in raw) if c][:24]
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        extras = list(ex.map(lambda c: _req_extra(clients.Seerr(cfg), c["type"], c["tmdb_id"]), out))
-    have = _report_ids_by_tmdb()
-    for c, xt in zip(out, extras):
-        c.update(imdb_id=xt["imdb_id"], rating=xt["rating"] or c.get("rating") or None, rating_src=xt["rating_src"] or ("TMDB" if c.get("rating") else None))
-        c["item_id"] = have.get((c["type"], str(c["tmdb_id"]))) if c["status"] in ("available", "partial") else None
+    out = _seerr_cards(raw, None)[:24]
     return _nocache(jsonify(results=out))
 
 
@@ -2008,3 +2023,42 @@ def api_log():
                 threading.Thread(target=_enrich_worker, args=(todo,), daemon=True).start()
         pending = len(todo)
     return jsonify(entries=entries, pending=pending, checking=_live["running"] or _live["items"] is None)
+
+
+def _browse_conf():
+    return browse.parse(cfg.browse_raw)
+
+
+@app.get("/api/seerr/browse/rows")
+def api_seerr_browse_rows():
+    lab = browse.labels()
+    return jsonify(rows=[{"key": k, "label": lab[k]} for k in _browse_conf()["rows"]])
+
+
+@app.get("/api/seerr/browse")
+def api_seerr_browse():
+    """One Browse row (Trending, Popular, a streaming service...) from Seerr's Discover endpoints."""
+    if not cfg.services()["seerr"]:
+        return jsonify(error="Seerr isn't configured (Settings)"), 400
+    conf = _browse_conf()
+    key = request.args.get("row") or ""
+    if key not in conf["rows"]:
+        return jsonify(error="that row isn't enabled (Settings)"), 400
+    try:
+        page = max(1, min(int(request.args.get("page") or 1), 20))
+    except ValueError:
+        return jsonify(error="bad page"), 400
+    spec = browse.request_for(key, conf["region"], page)
+    sc = clients.Seerr(cfg)
+    try:
+        if spec[0]:
+            raw = sc.discover(spec[0], **spec[1])
+            cards = _seerr_cards(raw, spec[2])
+        else:                                   # a streaming service: movies and shows interleaved
+            mv = sc.discover("/discover/movies", **spec[1])
+            tv = sc.discover("/discover/tv", **spec[1])
+            mixed = [x for pair in zip(mv, tv) for x in pair] + mv[len(tv):] + tv[len(mv):]
+            cards = _seerr_cards([{**r, "mediaType": "movie" if "title" in r else "tv"} for r in mixed], None)
+    except ApiError as ex:
+        return jsonify(error=str(ex)), 502
+    return _nocache(jsonify(results=cards, page=page))
