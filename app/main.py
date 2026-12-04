@@ -14,7 +14,7 @@ from datetime import timedelta
 from flask import Flask, Response, jsonify, redirect, render_template_string, request, send_from_directory, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import browse, clients, collector, deleter, extlists, leaving, rows, rules, store, throwback
+from . import browse, clients, collector, deleter, extlists, ipinfo, leaving, rows, rules, store, throwback
 from .clients import ApiError, Plex, Tautulli
 from .config import Config
 
@@ -163,7 +163,7 @@ def index():
 @app.get("/api/config")
 def api_config():
     lv = _lv_conf()
-    return jsonify(dry_run=cfg.dry_run, default_password=cfg.default_password, services=cfg.services(), auth=not cfg.auth_disabled, leaving=lv["enabled"], leaving_days=lv["days"],
+    return jsonify(dry_run=cfg.dry_run, default_password=cfg.default_password, services=cfg.services(), auth=not cfg.auth_disabled, leaving=lv["enabled"], leaving_days=lv["days"], ip_lookup=ipinfo.enabled(cfg.ipinfo_raw),
                    max_batch=cfg.max_batch, history_days=cfg.history_days,
                    plex_link_base=cfg.plex_link_base or "https://app.plex.tv/desktop", refresh_hours=cfg.refresh_hours)
 
@@ -174,7 +174,7 @@ URL_RE = re.compile(r"^https?://[^\s]+$")
 def _validate(values):
     """Return an error string, or None if the submitted settings look sane."""
     for k, v in values.items():
-        if k not in Config.URL_FIELDS + Config.SECRET_FIELDS + ("plex_libraries", "refresh_hours") + throwback.FIELDS + leaving.FIELDS + browse.FIELDS:
+        if k not in Config.URL_FIELDS + Config.SECRET_FIELDS + ("plex_libraries", "refresh_hours") + throwback.FIELDS + leaving.FIELDS + browse.FIELDS + ipinfo.FIELDS:
             return f"unknown setting: {k}"
         if not isinstance(v, str) or len(v) > 500:
             return f"invalid value for {k}"
@@ -187,7 +187,8 @@ def _validate(values):
             return f"{k.split('_')[0].title()} key/token must not contain spaces or line breaks"
     return throwback.validate({k: v for k, v in values.items() if k in throwback.FIELDS}) or \
         leaving.validate({k: v for k, v in values.items() if k in leaving.FIELDS}) or \
-        browse.validate({k: v for k, v in values.items() if k in browse.FIELDS})
+        browse.validate({k: v for k, v in values.items() if k in browse.FIELDS}) or \
+        ipinfo.validate({k: v for k, v in values.items() if k in ipinfo.FIELDS})
 
 
 @app.get("/api/settings")
@@ -198,9 +199,19 @@ def api_settings_get():
     out.update({**throwback.DEFAULTS, **cfg.tb_raw})
     out.update({**leaving.DEFAULTS, **cfg.leaving_raw})
     out.update({**browse.DEFAULTS, **cfg.browse_raw})
+    out.update({**ipinfo.DEFAULTS, **cfg.ipinfo_raw})
     for k in Config.SECRET_FIELDS:  # secrets are write-only: the browser only learns whether one is set
         out[k] = {"set": bool(getattr(cfg, k))}
     return jsonify(out)
+
+
+@app.get("/api/ipinfo")
+def api_ipinfo():
+    """Details for one address (Activity tab). Only works once switched on in Settings; LAN addresses are never sent out."""
+    if not ipinfo.enabled(cfg.ipinfo_raw):
+        return jsonify(error="IP lookup is off. Turn it on in Settings."), 403
+    res = ipinfo.lookup(cfg, request.args.get("ip", ""))
+    return jsonify(res), (400 if res.get("error") and "doesn't look" in res["error"] else 200)
 
 
 @app.post("/api/settings")
@@ -339,6 +350,7 @@ def api_activity():
             audio=_decision(x.get("stream_audio_decision"), au),
             subtitles=_decision(sub, sublang) if sub and sub != "none" else "",
             location=(("LAN" if str(x.get("location")) == "lan" else "WAN") + (": " + str(x.get("ip_address")) if x.get("ip_address") else "")) if x.get("location") else "",
+            ip=str(x.get("ip_address") or ""),
             secure=bool(x.get("secure") in (1, "1", True)),
             bandwidth=_mbps(x.get("bandwidth")),
             poster=str(x.get("thumb") if x.get("media_type") == "movie" else (x.get("grandparent_thumb") or x.get("thumb")) or ""),

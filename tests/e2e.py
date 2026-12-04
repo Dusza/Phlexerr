@@ -61,7 +61,7 @@ def start_app(port, dry_run, cfgdir, extra=None):
            "TAUTULLI_URL": MOCK + "/tautulli", "TAUTULLI_API_KEY": "tautullikey",
            "RADARR_URL": MOCK + "/radarr", "RADARR_API_KEY": "radarrkey",
            "SONARR_URL": MOCK + "/sonarr", "SONARR_API_KEY": "sonarrkey",
-           "SEERR_URL": MOCK + "/seerr", "SEERR_API_KEY": "seerrkey", "IMDB_BASE_URL": MOCK + "/imdb", "MDBLIST_BASE_URL": MOCK + "/mdblist", "TMDB_IMAGE_BASE_URL": MOCK + "/img",
+           "SEERR_URL": MOCK + "/seerr", "SEERR_API_KEY": "seerrkey", "IMDB_BASE_URL": MOCK + "/imdb", "MDBLIST_BASE_URL": MOCK + "/mdblist", "TMDB_IMAGE_BASE_URL": MOCK + "/img", "IPINFO_API_URL": MOCK + "/ipapi",
            "APP_PASSWORD": PW, "DRY_RUN": "true" if dry_run else "false", "CONFIG_DIR": cfgdir, **(extra or {})}
     p = subprocess.Popen([sys.executable, "-m", "gunicorn", "-w", "1", "--threads", "4", "-b", f"127.0.0.1:{port}", "app.main:app"],
                          cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -917,6 +917,30 @@ try:
             pg.click("#tabAct"); pg.wait_for_selector("#aNow .nowitem")
             check(pg.locator("#aNow .nowitem").count() == 2 and "Current Show" in pg.inner_text("#aNow"), "UI: Activity shows the live streams")
             check(pg.locator("#aRows tr").count() >= 5 and pg.locator("#aUser option").count() >= 4 and pg.locator("#aTbl th").count() == 12 and pg.locator("#aRows .wcirc").count() >= 5, "UI: Activity lists recent plays in the Tautulli-style table")
+            # ---- IP lookup (ip-api.com) ----
+            check(s.get(base + "/api/ipinfo?ip=8.8.8.8").status_code == 403 and s.get(base + "/api/config").json()["ip_lookup"] is False, "IP lookup is off by default and refuses requests")
+            pg.goto(base + "/"); pg.click("#tabAct"); pg.wait_for_selector("#aNow .nowitem")
+            check(pg.locator(".ipbtn").count() == 0, "UI: no clickable IPs while IP lookup is off")
+            check(s.post(base + "/api/settings", json={"values": {"ip_lookup": "maybe"}}).status_code == 400, "IP lookup setting rejects a bad value")
+            check(s.post(base + "/api/settings", json={"values": {"ip_lookup": "true"}}).status_code == 200 and s.get(base + "/api/config").json()["ip_lookup"] is True, "IP lookup can be switched on")
+            check(requests.get(base + "/api/ipinfo?ip=8.8.8.8").status_code == 401, "IP lookup requires login")
+            ip1 = s.get(base + "/api/ipinfo?ip=8.8.8.8").json()
+            check(ip1.get("city") == "Testville" and ip1.get("isp") == "Example ISP" and ip1.get("timezone") == "Test/Zone" and ip1.get("host") == "host.example.net" and ip1.get("hosting") is True, "IP lookup returns city, ISP, timezone and host")
+            ip2 = s.get(base + "/api/ipinfo?ip=8.8.8.8").json()
+            check(ip2.get("cached") is True and requests.get(MOCK + "/__ipapi_hits").json().count("8.8.8.8") == 1, "a second lookup is served from the cache (one outside call)")
+            for lan in ("192.168.1.170", "10.0.0.5", "172.17.0.1", "127.0.0.1", "203.0.113.9", "::1", "100.64.1.1"):
+                check(s.get(base + "/api/ipinfo?ip=" + lan).json().get("private") is True, f"IP lookup never sends {lan} out")
+            check(not any(h in requests.get(MOCK + "/__ipapi_hits").json() for h in ("192.168.1.170", "10.0.0.5", "172.17.0.1", "127.0.0.1")), "no private address reached ip-api")
+            check(s.get(base + "/api/ipinfo?ip=not-an-ip").status_code == 400 and s.get(base + "/api/ipinfo?ip=8.8.8.8%0A1.1.1.1").status_code == 400, "IP lookup rejects junk input")
+            check("reserved" in (s.get(base + "/api/ipinfo?ip=9.9.9.9").json().get("error") or ""), "IP lookup shows ip-api's own failure message")
+            pg.goto(base + "/"); pg.click("#tabAct"); pg.wait_for_selector("#aNow .nowitem"); pg.wait_for_selector("#aRows tr")
+            check(pg.locator("#aRows .ipbtn").count() >= 1 and pg.locator("#aNow .ipbtn").count() == 1, "UI: public addresses become clickable on Activity (LAN ones do not)")
+            pg.click("#aNow .ipbtn"); pg.wait_for_selector("#dlgIp[open] .ipgrid")
+            ipt = pg.inner_text("#dlgIp")
+            check("Testville" in ipt and "Example ISP" in ipt and "Test/Zone" in ipt and "open map" in ipt and pg.locator("#dlgIp a[target=_blank][rel*=noopener]").count() == 1, "UI: IP popup shows location, provider, timezone and a map link")
+            pg.screenshot(path=os.path.join(shots, "ipinfo.png"))
+            pg.click("#ipClose")
+            check(not pg.is_visible("#dlgIp"), "UI: IP popup closes")
             pg.click("#aNow .stopbtn >> nth=0"); pg.fill("#stopMsg", "Server restarting"); pg.click("#stopGo"); pg.wait_for_timeout(500)
             check(not pg.is_visible("#dlgStop") and any(c["what"] == "11|Server restarting" for c in requests.get(MOCK + "/__calls").json()), "UI: Stop stream dialog sends the message to Tautulli and closes")
             w0 = pg.evaluate("() => document.querySelector('#aNow .nowbar span').style.width"); pg.wait_for_timeout(2200)
