@@ -702,6 +702,13 @@ function browseHtml(cur) {
     <label>Streaming region (two-letter country code)<input type="text" id="s_br_region" maxlength="2" value="${esc(cur.browse_region || "US")}" style="width:70px;text-transform:uppercase"></label>
   </fieldset>`;
 }
+function ipValues() { return { ip_lookup: String($("#s_ip_lookup").checked) }; }
+function ipSettingsHtml(cur) {
+  return `<fieldset class="svc"><legend>IP lookup <span class="dim">(Activity tab, off by default)</span></legend>
+    <label class="check" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="s_ip_lookup" ${cur.ip_lookup === "true" ? "checked" : ""}> Let me click an address on the Activity tab to see where it is (city, provider, timezone)</label>
+    <div class="muted" style="grid-column:1/-1">Uses the free service <b>ip-api.com</b>, no account needed. Only the address you click is sent to them, never your Plex details, and local network addresses are never sent. Results are remembered here so each address is looked up once. Their free service is for personal, non-commercial use.</div>
+  </fieldset>`;
+}
 function leavingValues() {
   return { leaving_enabled: String($("#s_lv_enabled").checked), leaving_name: $("#s_lv_name").value.trim(), leaving_days: $("#s_lv_days").value.trim(), leaving_pin: String($("#s_lv_pin").checked) };
 }
@@ -774,7 +781,7 @@ function settingsValues(svcOnly) {
     out[s.url] = $("#s_" + s.url).value.trim();
     out[s.key] = $("#s_" + s.key).value.trim(); // blank = keep saved key
   }
-  if (!svcOnly) { out.plex_libraries = $("#s_plex_libraries").value.trim(); out.plex_link_base = $("#s_plex_link_base").value.trim(); out.refresh_hours = $("#s_refresh_hours").value; Object.assign(out, browseValues(), throwbackValues(), leavingValues()); }
+  if (!svcOnly) { out.plex_libraries = $("#s_plex_libraries").value.trim(); out.plex_link_base = $("#s_plex_link_base").value.trim(); out.refresh_hours = $("#s_refresh_hours").value; Object.assign(out, browseValues(), throwbackValues(), leavingValues(), ipValues()); }
   return out;
 }
 
@@ -793,6 +800,7 @@ async function openSettings() {
       ${throwbackHtml(cur)}
       ${leavingHtml(cur)}
       ${browseHtml(cur)}
+      ${ipSettingsHtml(cur)}
       <fieldset class="svc"><legend>Plex links <span class='dim'>(optional)</span></legend>
       <label>Where “open in Plex” links go. Blank = Plex's hosted app (https://app.plex.tv/desktop), which works anywhere you're signed in. For LAN-only use, enter your server, e.g. http://192.168.1.10:32400/web<input type="text" id="s_plex_link_base" value="${esc(cur.plex_link_base)}" placeholder="https://app.plex.tv/desktop" autocomplete="off" spellcheck="false"></label></fieldset>
       <div id="setErr" class="notice err" hidden></div>`;
@@ -1044,10 +1052,31 @@ const titleOf = (p) => esc(p.title) + (p.subtitle ? ` <span class="muted">${esc(
 function actNotice(msg) { const n = $("#aNotice"); n.hidden = !msg; n.textContent = msg || ""; }
 const fmtClock = (sec) => { sec = Math.max(0, sec | 0); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0"); };
 const thumbUrl = (p, av) => (p ? `/api/plexthumb?img=${encodeURIComponent(p)}${av ? "&avatar=1" : ""}` : "");
+const isPrivIp = (ip) => /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.)/.test(ip) || /^(::1?$|f[cd]|fe80)/i.test(ip) || !ip;
+const ipHtml = (ip) => (ip && S.cfg && S.cfg.ip_lookup && !isPrivIp(ip) ? `<button type="button" class="ipbtn" data-ip="${esc(ip)}" title="Show where this address is">${esc(ip)}</button>` : esc(ip));
+async function showIp(ip) {
+  $("#ipTitle").textContent = "IP address: " + ip;
+  $("#ipBody").innerHTML = '<p class="muted">Looking up…</p>'; $("#ipNote").textContent = "";
+  $("#dlgIp").showModal();
+  try {
+    const d = await api("/api/ipinfo?ip=" + encodeURIComponent(ip));
+    if (d.private) { $("#ipBody").innerHTML = '<p>This is a local network address, so there is nothing to look up.</p>'; return; }
+    if (d.error) { $("#ipBody").innerHTML = `<div class="notice err">${esc(d.error)}</div>`; return; }
+    const place = [d.city, d.region, d.country].filter(Boolean).join(", ");
+    const flags = [d.proxy && "VPN or proxy", d.hosting && "Data centre / hosting", d.mobile && "Mobile network"].filter(Boolean).join(", ");
+    const coords = d.lat != null && d.lon != null ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(d.lat)}&mlon=${encodeURIComponent(d.lon)}#map=10/${encodeURIComponent(d.lat)}/${encodeURIComponent(d.lon)}" target="_blank" rel="noopener noreferrer">${esc(d.lat)}, ${esc(d.lon)} (open map)</a>` : "";
+    const rows = [["Location", esc(place)], ["Postal code", esc(d.zip)], ["Coordinates", coords], ["Timezone", esc(d.timezone)], ["Provider (ISP)", esc(d.isp)],
+      ["Organisation", d.org && d.org !== d.isp ? esc(d.org) : ""], ["Network (ASN)", esc(d.asn)], ["Host name", esc(d.host)], ["Note", esc(flags)]];
+    $("#ipBody").innerHTML = '<div class="ipgrid">' + rows.filter((r) => r[1]).map((r) => `<div class="k">${esc(r[0])}</div><div class="v">${r[1]}</div>`).join("") + "</div>";
+    $("#ipNote").textContent = "Approximate: from ip-api.com";
+  } catch (e) { $("#ipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
+}
+document.addEventListener("click", (e) => { const b = e.target.closest(".ipbtn"); if (b) showIp(b.dataset.ip); });
+$("#ipClose").onclick = () => $("#dlgIp").close();
 function nowCard(x) {
   const rows = [["Product", x.product], ["Player", x.player], ["Quality", x.quality], null, ["Stream", x.stream], ["Container", x.container],
-    ["Video", x.video], ["Audio", x.audio], ["Subtitle", x.subtitles], null, ["Location", (x.secure ? "🔒 " : "") + x.location], ["Bandwidth", x.bandwidth ? x.bandwidth + " Mbps" : ""]];
-  const det = rows.map((r) => (r === null ? '<div class="gap"></div>' : r[1] ? `<div class="k">${esc(r[0])}</div><div class="v">${esc(r[1])}</div>` : "")).join("");
+    ["Video", x.video], ["Audio", x.audio], ["Subtitle", x.subtitles], null, ["Location", (x.secure ? "🔒 " : "") + x.location, x.ip && x.location.startsWith("WAN") ? esc((x.secure ? "🔒 " : "") + "WAN: ") + ipHtml(x.ip) : null], ["Bandwidth", x.bandwidth ? x.bandwidth + " Mbps" : ""]];
+  const det = rows.map((r) => (r === null ? '<div class="gap"></div>' : r[1] ? `<div class="k">${esc(r[0])}</div><div class="v">${r[2] || esc(r[1])}</div>` : "")).join("");
   const ends = `<span class="ends">${x.ends_ts ? `Ends at: ${new Date(x.ends_ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}</span><br>`;
   const ini = esc((x.user || "?").trim().charAt(0).toUpperCase());
   return `<div class="nowitem"><div class="nowbox">
@@ -1133,7 +1162,7 @@ async function actPlays(reset) {
     const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     const mins = (sec) => Math.round(sec / 60) + " mins";
     $("#aRows").insertAdjacentHTML("beforeend", j.plays.map((p) => `<tr${p.live ? ' class="live"' : ""}><td>${p.live ? '<span class="liveico" title="Playing now">▶</span> ' : ""}${esc(fmtDate(p.ts))}</td><td>${esc(p.user)}</td>
-      <td>${p.wan ? "📍 " : ""}${esc(p.ip)}</td><td>${esc(p.platform)}</td><td>${esc(p.product)}</td><td>${esc(p.player)}</td>
+      <td>${p.wan ? "📍 " : ""}${ipHtml(p.ip)}</td><td>${esc(p.platform)}</td><td>${esc(p.product)}</td><td>${esc(p.player)}</td>
       <td>${p.type === "movie" ? "🎞️" : "📺"} ${esc(p.title)}</td><td>${esc(hm(p.ts))}</td><td>${esc(mins(p.paused))}</td><td>${p.stopped ? esc(hm(p.stopped)) : "n/a"}</td><td>${esc(mins(p.duration))}</td>
       <td class="wst"><span class="wcirc" style="--p:${Math.min(100, p.pct)}%" title="${p.pct}% watched"></span></td></tr>`).join(""));
     labelCells($("#aTbl"));

@@ -104,7 +104,7 @@ def hist():
                      "grandparent_rating_key": parent, "percent_complete": pct, "watched_status": watched if watched is not None else (1 if pct >= 85 else 0),
                      "user": user_, "friendly_name": user_, "title": f"Item {rk}", "full_title": f"Item {rk}",
                      "grandparent_title": "", "duration": 3600, "player": "Chrome", "platform": "Chrome", "product": "Plex Web", "transcode_decision": "direct play",
-                     "stopped": ts + 3600, "paused_counter": 120, "ip_address": "192.168.1.170" if rid % 2 else "203.0.113.9", "location": "lan" if rid % 2 else "wan",
+                     "stopped": ts + 3600, "paused_counter": 120, "ip_address": "192.168.1.170" if rid % 2 else "8.8.4.4", "location": "lan" if rid % 2 else "wan",
                      "year": 2023, "media_index": 3 if media_type == "episode" else None, "parent_media_index": 1 if media_type == "episode" else None})
     # Popular Recent Movie (102): 2 plays within year, 1 older
     add("movie", 102, "", NOW - 20 * D, 100, "bob")
@@ -218,7 +218,7 @@ def tautulli():
             {"session_key": "11", "friendly_name": "bob", "grandparent_title": "Current Show", "full_title": "Current Show - Pilot", "title": "Pilot",
              "media_type": "episode", "year": "2024", "state": "playing", "progress_percent": "42", "player": "Living Room TV",
              "platform": "Roku", "product": "Plex for Roku", "transcode_decision": "transcode", "quality_profile": "Original", "bandwidth": "8200",
-             "stream_bitrate": "8000", "duration": "2700000", "view_offset": "1134000", "location": "wan", "ip_address": "203.0.113.7",
+             "stream_bitrate": "8000", "duration": "2700000", "view_offset": "1134000", "location": "wan", "ip_address": "8.8.8.8",
              "stream_container_decision": "transcode", "stream_container": "mkv", "stream_video_decision": "transcode",
              "stream_video_codec": "h264", "stream_video_full_resolution": "1080p", "stream_audio_decision": "direct play",
              "stream_audio_codec": "eac3", "stream_audio_channel_layout": "5.1(side)", "audio_language": "English",
@@ -402,6 +402,23 @@ def seerr_disc_tv(): return _disc("tv")
 
 @app.get("/seerr/api/v1/discover/tv/upcoming")
 def seerr_disc_tv_up(): return _disc("tv")
+
+
+IPAPI_HITS = []
+
+
+@app.get("/ipapi/json/<ip>")
+def ipapi(ip):
+    IPAPI_HITS.append(ip)
+    if ip == "9.9.9.9":
+        return jsonify(status="fail", message="reserved range", query=ip)
+    return jsonify(status="success", country="Testland", countryCode="TL", regionName="Test Region", city="Testville", zip="12345", lat=12.5, lon=-45.25,
+                   timezone="Test/Zone", isp="Example ISP", org="Example Org", **{"as": "AS64500 Example"}, reverse="host.example.net", mobile=False, proxy=False, hosting=True, query=ip)
+
+
+@app.get("/__ipapi_hits")
+def ipapi_hits():
+    return jsonify(IPAPI_HITS)
 
 
 @app.get("/seerr/api/v1/movie/<int:tid>/ratingscombined")

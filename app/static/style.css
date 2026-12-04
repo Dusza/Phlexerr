@@ -564,3 +564,10 @@ dialog.wide { width: min(1020px, calc(100vw - 24px)); }
 .rqrate{font-size:13px;margin:2px 0 4px}.rqrate a{color:inherit}.rqrate a.imdb{text-decoration:underline dotted}
 .rfl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}.rfl input,.rfl select{font:inherit;font-size:13.5px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text)}.rfl input[type=number]{width:74px}
 #rfBar{margin:10px 0}
+
+/* IP lookup */
+.ipbtn { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: var(--accent, #e5a00d); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.ipbtn:hover, .ipbtn:focus-visible { text-decoration: underline; }
+.ipgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+.ipgrid .k { color: var(--muted); }
+.ipgrid .v { word-break: break-word; }

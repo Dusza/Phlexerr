@@ -353,6 +353,7 @@
 
     <details class="hs" id="help-activity"><summary>Activity: who is watching what</summary>
       <p>The Activity tab shows what is streaming right now in a Tautulli-style card (poster, product, player, quality, stream, container, video, audio, subtitle, location, bandwidth, end time; it updates by itself every 5 seconds and the progress bar moves in between, no refresh needed) and a searchable list of recent plays you can filter by user and type. It reads from Tautulli, so it needs the Tautulli URL and API key in Settings. The Stop button on a stream asks for confirmation and lets you send the viewer a message before ending playback. Everything else on this tab is read-only.</p>
+      <p><b>IP details (optional).</b> In Settings, turn on <i>IP lookup</i> and public addresses on this tab become clickable. You get the approximate city, region, country, timezone and internet provider, plus a map link. It uses the free ip-api.com service: only the address you click is sent, local network addresses never are, and each result is remembered so it is looked up once. It is off by default.</p>
     </details>
 
     <details class="hs" id="help-settings"><summary>Settings, look and feel, phones</summary>
@@ -510,6 +511,7 @@
   <label>Message shown to the viewer (optional)<input type="text" id="stopMsg" maxlength="200" placeholder="e.g. The server is restarting - back in 10 minutes" autocomplete="off"></label>
   <div class="notice err" id="stopErr" hidden></div>
 </div><div class="ft"><span class="grow"></span><button class="btn" id="stopCancel">Cancel</button><button class="btn danger" id="stopGo">Stop stream</button></div></dialog>
+<dialog id="dlgIp"><div class="hd" id="ipTitle">IP details</div><div class="bd" id="ipBody"></div><div class="ft"><span class="muted grow" id="ipNote"></span><button class="btn" id="ipClose">Close</button></div></dialog>
 <dialog id="dlgDelete"><div class="hd" id="delTitle"></div><div class="bd" id="delBody"></div><div class="ft" id="delFoot"></div></dialog>
 <dialog id="dlgOrder"><div class="hd">Arrange titles</div><div class="bd">
   <p class="muted">Drag a title, use ↑ ↓, or type a position number. Titles you haven't placed yet (new ones) go at the end, oldest release first.</p>
