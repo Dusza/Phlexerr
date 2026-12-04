@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<CommunityApplications>
+  <Profile>
+    Phlexerr is a self-hosted web app for Plex libraries. It helps you review movies and TV shows as deletion candidates (ratings, last watched, size, who requested them), delete them by hand from Plex, Radarr, Sonarr and Seerr, build custom Plex Home rows, and request new titles through Seerr. Nothing is ever deleted automatically, and it starts in dry-run mode. Support is handled through GitHub issues, and security problems can be reported privately from the repository's Security tab.
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/Dusza/Phlexerr/main/app/static/icons/icon-512.png</Icon>
+  <WebPage>https://github.com/Dusza/Phlexerr</WebPage>
+</CommunityApplications>

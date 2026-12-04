@@ -10,6 +10,7 @@
   <Project>https://github.com/Dusza/Phlexerr</Project>
   <TemplateURL>https://raw.githubusercontent.com/Dusza/Phlexerr/main/Phlexerr.xml</TemplateURL>
   <Overview>Review Plex movies and TV shows as deletion candidates (IMDb rating, date added, last viewed, % viewed, requested by, plays in the past year, size) and bulk-delete them, optionally also removing them from Radarr, Sonarr and Seerr. Starts in dry-run mode.</Overview>
+  <Requires>Plex Media Server (required). Tautulli, Radarr, Sonarr and Seerr are optional.</Requires>
   <Category>MediaApp:Other Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon>https://raw.githubusercontent.com/Dusza/Phlexerr/main/app/static/icons/icon-512.png</Icon>
