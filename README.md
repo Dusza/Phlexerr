@@ -274,7 +274,6 @@ Everything below can be set as an environment variable. Service URLs and keys ca
 ## More documentation
 
 - [Feature guide](docs/FEATURES.md): every tab and option in detail
-- [Moving from "Media Pruner"](docs/MIGRATING.md)
 - The app also has a searchable **Help** tab.
 
 ## Development
