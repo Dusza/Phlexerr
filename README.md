@@ -35,7 +35,7 @@ It also brings the tools you already run onto **a single dashboard**: Plex for y
 
 <p align="center">
   <img src="docs/images/prune.png" alt="Prune: review candidates with ratings, sizes, last-watched dates and who requested them" width="100%">
-  <br><sub>Prune: see exactly what is worth deleting and how much space you'd get back. (Screenshots use demo data.)</sub>
+  <br><sub>Prune: see exactly what is worth deleting and how much space you'd get back. Screenshots are for demonstration only, see <a href="#screenshots-and-trademarks">note</a>.</sub>
 </p>
 
 ## Your Plex Home, your way
@@ -285,6 +285,14 @@ python3 tests/e2e.py          # full test against mock services
 python3 tests/plex_only.py    # the app with only Plex connected
 ```
 The tests start mock versions of all five services, so they never touch your real server.
+
+## Screenshots and trademarks
+
+The screenshots in this README are for **demonstration purposes only**. They show Phlexerr running against the author's own personal server to illustrate how the app works. The titles, posters, artwork and other media shown belong to their respective copyright holders. Their appearance here does not mean the author owns, hosts, shares or distributes any of it, and Phlexerr itself contains and provides no media.
+
+Phlexerr is an independent project. It is not affiliated with, endorsed by or sponsored by Plex, Tautulli, Radarr, Sonarr, Seerr, MDBList, TMDB, IMDb or any studio or rights holder. All product names, logos and brands are the property of their respective owners and are used only to identify the services Phlexerr works with.
+
+If you are a rights holder and would like an image removed, please open an issue or use the private reporting link on the Security tab and it will be taken down promptly.
 
 ## License
 
