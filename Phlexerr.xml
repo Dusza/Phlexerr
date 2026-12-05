@@ -9,7 +9,7 @@
   <Support>https://github.com/Dusza/Phlexerr/issues</Support>
   <Project>https://github.com/Dusza/Phlexerr</Project>
   <TemplateURL>https://raw.githubusercontent.com/Dusza/Phlexerr/main/Phlexerr.xml</TemplateURL>
-  <Overview>Clean up your Plex library on your own terms. Review what is worth deleting (ratings, last watched, size, who requested it), then delete by hand from Plex, Radarr, Sonarr and Seerr. Nothing is ever removed on a timer or behind your back, and it starts in dry-run mode. Also builds custom Plex Home rows, lets you search and request titles through Seerr, shows live Plex activity, and keeps a history of the space you have freed.</Overview>
+  <Overview>Clean up your Plex library on your own terms. Review what is worth deleting (ratings, last watched, size, who requested it), then delete by hand from Plex, Radarr, Sonarr and Seerr. Nothing is ever removed on a timer or behind your back, and it starts in dry-run mode. One dashboard replaces most trips into Radarr, Sonarr, Seerr and Tautulli. Also builds custom Plex Home rows (including from IMDb and MDBList lists), lets you search and request titles through Seerr, shows live Plex activity, and keeps a history of the space you have freed.</Overview>
   <Description>**Prefer to decide for yourself instead of letting rules delete things at 3 a.m.?** Phlexerr shows you what is worth removing and leaves the button to you.
 
 **Review before you delete**
@@ -22,8 +22,12 @@
 - Protect favourites by actor, director, studio, collection or keyword. The server refuses protected titles.
 - An optional Leaving Soon row warns your users first. Nothing happens when the date passes unless you delete it.
 
+**One place for your whole stack**
+Day to day, you do not need to open Radarr, Sonarr, Seerr or Tautulli. Delete a title and it is removed from all of them in one step. Request, track and cancel requests, see who asked for what, and watch or stop live streams, all from one dashboard.
+
 **More than cleanup**
-- Design your own Plex Home rows from filters, IMDb or MDBList lists, or a hand-picked order, and show them to every user.
+- Design your own Plex Home rows from filters (actor, director, studio, genre, rating and more), a hand-picked order, or an external list. Paste an IMDb or MDBList link, or upload a CSV, and the row holds the titles from that list you already have. It updates as the list changes, and the titles you are missing can be requested in one click.
+- Show those rows on your Home screen and on other users' Home screens.
 - Search and request movies and shows through Seerr, browse groups like Trending or Netflix, and cancel requests.
 - Live now-playing cards from Tautulli with a Stop button, plus full watch history.
 - Works on a phone, installable to your Home Screen.
