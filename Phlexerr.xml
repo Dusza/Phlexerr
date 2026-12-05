@@ -34,7 +34,13 @@ Day to day, you do not need to open Radarr, Sonarr, Seerr or Tautulli. Delete a 
 
 **Setup:** only Plex is required. Tautulli, Radarr, Sonarr, Seerr and MDBList are optional extras that unlock more features. Plex only (no Jellyfin or Emby). The first login password is YYZ, so change it straight away.</Description>
   <Requires>Plex Media Server (required). Tautulli, Radarr, Sonarr and Seerr are optional.</Requires>
-  <Category>MediaApp:Other Tools:</Category>
+  <Category>MediaApp:Video MediaApp:Other</Category>
+  <Screenshot>https://raw.githubusercontent.com/Dusza/Phlexerr/main/docs/images/prune.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Dusza/Phlexerr/main/docs/images/plex-home.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Dusza/Phlexerr/main/docs/images/request.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Dusza/Phlexerr/main/docs/images/activity.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Dusza/Phlexerr/main/docs/images/history.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Dusza/Phlexerr/main/docs/images/protect.png</Screenshot>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon>https://raw.githubusercontent.com/Dusza/Phlexerr/main/app/static/icons/icon-512.png</Icon>
   <ExtraParams>--restart=unless-stopped</ExtraParams>
