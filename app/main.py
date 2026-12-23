@@ -447,6 +447,50 @@ def api_plays():
     return jsonify(plays=out, total=total, users=users)
 
 
+IP_HISTORY_MAX = 10000      # newest plays read per user; keeps one request fast on big Tautulli histories
+
+
+@app.get("/api/user-ips")
+def api_user_ips():
+    """Every IP address one user has played from (Tautulli get_history), newest first, with play counts."""
+    bad = _need_tautulli()
+    if bad:
+        return bad
+    user = (request.args.get("user") or "").strip()[:100]
+    if not user:
+        return jsonify(error="No user given."), 400
+    groups, seen, start, total = {}, 0, 0, 0
+    try:
+        t = Tautulli(cfg)
+        while seen < IP_HISTORY_MAX:
+            rows, total = t.recent(start, 1000, user)
+            if not rows:
+                break
+            for r in rows:
+                ip = str(r.get("ip_address") or "").strip()
+                if not ip:
+                    continue
+                ts = int(_num(r.get("started") or r.get("date")))
+                g = groups.setdefault(ip, dict(ip=ip, plays=0, first=ts, last=ts, wan=False, platforms=set(), players=set()))
+                g["plays"] += 1
+                g["first"], g["last"] = min(g["first"] or ts, ts) if ts else g["first"], max(g["last"], ts)
+                g["wan"] = g["wan"] or str(r.get("location") or "").lower() == "wan"
+                if r.get("platform"):
+                    g["platforms"].add(str(r["platform"]))
+                if r.get("player"):
+                    g["players"].add(str(r["player"]))
+            seen += len(rows)
+            start += len(rows)
+            if start >= total:
+                break
+    except ApiError as e:
+        return jsonify(error=str(e)), 502
+    out = sorted(groups.values(), key=lambda g: g["last"], reverse=True)
+    for g in out:
+        g["platforms"], g["players"] = sorted(g["platforms"]), sorted(g["players"])
+    return _nocache(jsonify(user=user, ips=out, plays_read=seen, plays_total=total, truncated=seen < total))
+
+
 _icache = {"sig": None, "body": None}
 
 

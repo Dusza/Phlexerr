@@ -263,6 +263,8 @@ function infoHtml(i, d) {
     ${u ? `<a class="btn small" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open in Plex ↗</a>` : ""}
     <a class="btn small imdbBtn" href="${esc(imdb)}" target="_blank" rel="noopener noreferrer">IMDb ↗</a>`;
 }
+const POP_X = `<button type="button" class="popx" aria-label="Close description" title="Close (Esc)">×</button>`;
+function setPop(html) { pop.innerHTML = (popPinned ? POP_X : "") + html; }
 async function showInfo(btn, pin) {
   clearTimeout(hideTimer);
   const rq = btn.dataset.tmdb;                               // Request-tab card: details come from Seerr, not Plex
@@ -270,12 +272,12 @@ async function showInfo(btn, pin) {
   if (!i) return;
   popBtn = btn; popPinned = pin;
   pop.classList.toggle("pinned", pin);
-  pop.hidden = false; pop.innerHTML = `<span class="dim">Loading…</span>`; placePop(btn);
+  pop.hidden = false; setPop(`<span class="dim">Loading…</span>`); placePop(btn);
   try {
     const d = rq ? await getReqInfo(btn.dataset.type, rq) : await getInfo(i.plex_key);
     if (popBtn !== btn) return;
-    pop.innerHTML = infoHtml(rq ? { ...i, imdb_id: d.imdb_id || i.imdb_id } : i, d); placePop(btn);
-  } catch (e) { if (popBtn === btn) pop.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+    setPop(infoHtml(rq ? { ...i, imdb_id: d.imdb_id || i.imdb_id } : i, d)); placePop(btn);
+  } catch (e) { if (popBtn === btn) setPop(`<span class="bad">${esc(e.message)}</span>`); }
 }
 function hideInfo(force) {
   if (popPinned && !force) return;
@@ -306,6 +308,15 @@ const viewReqEl = $("#viewReq");
 viewReqEl.addEventListener("mouseover", (e) => { const b = e.target.closest(".info"); if (!b || popPinned) return; clearTimeout(hideTimer); clearTimeout(showTimer); showTimer = setTimeout(() => showInfo(b, false), 220); });
 viewReqEl.addEventListener("mouseout", (e) => { if (!e.target.closest(".info")) return; clearTimeout(showTimer); hideTimer = setTimeout(() => hideInfo(false), 250); });
 viewReqEl.addEventListener("click", (e) => { const b = e.target.closest(".info"); if (!b) return; e.preventDefault(); clearTimeout(showTimer); if (popPinned && popBtn === b) hideInfo(true); else showInfo(b, true); });
+// A click outside an open (pinned) description only closes it. It is caught before any other handler,
+// so it can never also tick a row below it or press a button behind it.
+document.addEventListener("click", (e) => {
+  if (pop.hidden || !popPinned) return;
+  if (e.target.closest("#infoPop .popx")) { e.preventDefault(); hideInfo(true); return; }
+  if (e.target.closest("#infoPop") || e.target.closest(".info")) return;
+  e.preventDefault(); e.stopPropagation(); hideInfo(true);
+}, true);
+// Unpinned (hover) description: a click anywhere else just hides it, and the click still works.
 document.addEventListener("click", (e) => { if (!pop.hidden && !e.target.closest("#infoPop") && !e.target.closest(".info")) hideInfo(true); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideInfo(true); });
 window.addEventListener("scroll", () => hideInfo(false), { passive: true });
@@ -1073,6 +1084,23 @@ async function showIp(ip) {
 }
 document.addEventListener("click", (e) => { const b = e.target.closest(".ipbtn"); if (b) showIp(b.dataset.ip); });
 $("#ipClose").onclick = () => $("#dlgIp").close();
+// ---------- IP address history for one user ----------
+const userBtn = (name) => (name && name !== "?" ? `<button type="button" class="userbtn" data-user="${esc(name)}" title="Show every IP address ${esc(name)} has used">${esc(name)}</button>` : esc(name));
+async function showUserIps(user) {
+  $("#uipTitle").textContent = "IP address history: " + user;
+  $("#uipBody").innerHTML = '<p class="muted">Reading play history…</p>'; $("#uipNote").textContent = "";
+  $("#dlgUserIps").showModal();
+  try {
+    const d = await api("/api/user-ips?user=" + encodeURIComponent(user));
+    if (!d.ips.length) { $("#uipBody").innerHTML = "<p>No IP addresses are on record for this user.</p>"; return; }
+    const rows = d.ips.map((g) => `<tr><td>${g.wan ? "📍 " : ""}${ipHtml(g.ip)}</td><td>${g.plays}</td><td>${esc(fmtDate(g.last))}</td><td>${esc(fmtDate(g.first))}</td><td>${esc([...g.platforms, ...g.players.filter((x) => !g.platforms.includes(x))].join(", "))}</td></tr>`).join("");
+    $("#uipBody").innerHTML = `<p class="muted">${d.ips.length} address${d.ips.length === 1 ? "" : "es"}, newest first. Click an address to see where it is.</p>
+      <div class="tblwrap"><table class="uip"><thead><tr><th>IP address</th><th>Plays</th><th>Last seen</th><th>First seen</th><th>Devices</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    $("#uipNote").textContent = d.truncated ? `Based on the newest ${d.plays_read} of ${d.plays_total} plays.` : `Based on ${d.plays_read} plays.`;
+  } catch (e) { $("#uipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
+}
+document.addEventListener("click", (e) => { const b = e.target.closest(".userbtn"); if (b) showUserIps(b.dataset.user); });
+$("#uipClose").onclick = () => $("#dlgUserIps").close();
 function nowCard(x) {
   const rows = [["Product", x.product], ["Player", x.player], ["Quality", x.quality], null, ["Stream", x.stream], ["Container", x.container],
     ["Video", x.video], ["Audio", x.audio], ["Subtitle", x.subtitles], null, ["Location", (x.secure ? "🔒 " : "") + x.location, x.ip && x.location.startsWith("WAN") ? esc((x.secure ? "🔒 " : "") + "WAN: ") + ipHtml(x.ip) : null], ["Bandwidth", x.bandwidth ? x.bandwidth + " Mbps" : ""]];
@@ -1085,7 +1113,7 @@ function nowCard(x) {
       <div class="nowbar"><span style="width:${Math.min(100, x.progress)}%"></span></div></div>
     <div class="nowfoot"><div class="nowl"><div class="nowtitle"><span class="st">${x.state === "paused" ? "❚❚" : x.state === "buffering" ? "…" : "▶"}</span> ${esc(x.title)}</div>
       <div class="muted">${x.se ? `<b>${esc(x.se)}</b> · ` : ""}${esc(x.subtitle ? x.subtitle.replace(x.title + " - ", "") : x.year || "")}</div></div>
-      <div class="nowuser">${x.key ? `<button class="btn small stopbtn" data-key="${esc(x.key)}" data-who="${esc(x.user)}" data-what="${esc(x.title)}" title="Stop this stream">Stop</button>` : ""}<span>${esc(x.user)}</span><span class="av">${ini}${x.avatar ? `<img src="${esc(thumbUrl(x.avatar, true))}" alt="">` : ""}</span></div></div></div>`;
+      <div class="nowuser">${x.key ? `<button class="btn small stopbtn" data-key="${esc(x.key)}" data-who="${esc(x.user)}" data-what="${esc(x.title)}" title="Stop this stream">Stop</button>` : ""}<span>${userBtn(x.user)}</span><span class="av">${ini}${x.avatar ? `<img src="${esc(thumbUrl(x.avatar, true))}" alt="">` : ""}</span></div></div></div>`;
 }
 // Live updates: poll Tautulli every 5 s, and tick playing streams forward every second in between (no flicker, no reload).
 function actTick() {
@@ -1161,7 +1189,7 @@ async function actPlays(reset) {
     }
     const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     const mins = (sec) => Math.round(sec / 60) + " mins";
-    $("#aRows").insertAdjacentHTML("beforeend", j.plays.map((p) => `<tr${p.live ? ' class="live"' : ""}><td>${p.live ? '<span class="liveico" title="Playing now">▶</span> ' : ""}${esc(fmtDate(p.ts))}</td><td>${esc(p.user)}</td>
+    $("#aRows").insertAdjacentHTML("beforeend", j.plays.map((p) => `<tr${p.live ? ' class="live"' : ""}><td>${p.live ? '<span class="liveico" title="Playing now">▶</span> ' : ""}${esc(fmtDate(p.ts))}</td><td>${userBtn(p.user)}</td>
       <td>${p.wan ? "📍 " : ""}${ipHtml(p.ip)}</td><td>${esc(p.platform)}</td><td>${esc(p.product)}</td><td>${esc(p.player)}</td>
       <td>${p.type === "movie" ? "🎞️" : "📺"} ${esc(p.title)}</td><td>${esc(hm(p.ts))}</td><td>${esc(mins(p.paused))}</td><td>${p.stopped ? esc(hm(p.stopped)) : "n/a"}</td><td>${esc(mins(p.duration))}</td>
       <td class="wst"><span class="wcirc" style="--p:${Math.min(100, p.pct)}%" title="${p.pct}% watched"></span></td></tr>`).join(""));
