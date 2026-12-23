@@ -136,6 +136,8 @@ button.info { font: italic 700 11px/1 Georgia, serif; width: 18px; height: 18px;
 button.info:hover, button.info:focus-visible { color: var(--accent); border-color: var(--accent); }
 #infoPop { --z: 1.2; position: fixed; z-index: 80; width: calc(400px * var(--z)); max-width: calc(100vw - 20px); max-height: 70vh; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 1em 1.1em; font-size: calc(14px * var(--z)); line-height: 1.45; }
 #infoPop[hidden] { display: none; }
+#infoPop .popx { position: sticky; top: 0; float: right; margin: -.4em -.5em 0 .4em; width: 2em; height: 2em; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 1.1em; line-height: 1; cursor: pointer; }
+#infoPop .popx:hover, #infoPop .popx:focus-visible { border-color: var(--accent); }
 #infoPop.pinned { border-color: var(--accent); }
 #infoPop .ph { font-size: 1.15em; }
 #infoPop .meta { color: var(--muted); margin-top: 2px; font-size: .93em; }
@@ -571,3 +573,9 @@ dialog.wide { width: min(1020px, calc(100vw - 24px)); }
 .ipgrid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
 .ipgrid .k { color: var(--muted); }
 .ipgrid .v { word-break: break-word; }
+.userbtn { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.userbtn:hover, .userbtn:focus-visible { color: var(--accent, #e5a00d); text-decoration: underline; }
+#dlgUserIps .tblwrap { overflow: auto; }
+table.uip { width: 100%; border-collapse: collapse; }
+table.uip th, table.uip td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.uip td:last-child { white-space: normal; }

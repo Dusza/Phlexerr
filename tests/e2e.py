@@ -731,6 +731,20 @@ try:
             check(imdb_href.startswith("https://www.imdb.com/") and pg.locator("#infoPop a.imdbBtn").get_attribute("target") == "_blank", f"popover has IMDb button next to Open in Plex ({imdb_href})")
             check(pg.locator("#infoPop.pinned").count() == 1, "click pins the popover")
             pg.screenshot(path=os.path.join(shots, "ui_info.png"))
+            # clicking outside a pinned popover only closes it: it must not also tick the row underneath
+            row2 = pg.locator("#rows tr[data-id]").nth(1)
+            chk2 = row2.locator(".rowchk")
+            was = chk2.is_checked()
+            row2.locator(".sub").first.click()
+            check(pg.locator("#infoPop").is_hidden() and chk2.is_checked() == was and (pg.inner_text("#selCount") if pg.is_visible("#selbar") else "0") == sel0,
+                  "click outside a pinned popover closes it and does not select the row below")
+            row2.locator(".sub").first.click()
+            check(chk2.is_checked() != was, "next click on the row selects it as usual")
+            row2.locator(".sub").first.click()
+            first.locator("button.info").click()
+            check(pg.locator("#infoPop .popx").count() == 1, "pinned popover has a visible close button")
+            pg.locator("#infoPop .popx").click()
+            check(pg.locator("#infoPop").is_hidden() and (pg.inner_text("#selCount") if pg.is_visible("#selbar") else "0") == sel0, "close button closes the popover and selects nothing")
             # theme toggle + mobile
             bg0 = pg.evaluate("getComputedStyle(document.body).backgroundColor")
             pg.click("#btnTheme")
@@ -917,6 +931,16 @@ try:
             pg.click("#tabAct"); pg.wait_for_selector("#aNow .nowitem")
             check(pg.locator("#aNow .nowitem").count() == 2 and "Current Show" in pg.inner_text("#aNow"), "UI: Activity shows the live streams")
             check(pg.locator("#aRows tr").count() >= 5 and pg.locator("#aUser option").count() >= 4 and pg.locator("#aTbl th").count() == 12 and pg.locator("#aRows .wcirc").count() >= 5, "UI: Activity lists recent plays in the Tautulli-style table")
+            # ---- IP address history for one user ----
+            uh = s.get(base + "/api/user-ips", params={"user": "bob"}).json()
+            check({g["ip"] for g in uh["ips"]} == {"192.168.1.170", "8.8.4.4"} and sum(g["plays"] for g in uh["ips"]) == uh["plays_read"] and uh["ips"][0]["last"] >= uh["ips"][-1]["last"] and not uh["truncated"],
+                  "API: /api/user-ips lists each address bob used with play counts, newest first")
+            check(s.get(base + "/api/user-ips").status_code == 400, "API: /api/user-ips needs a user")
+            pg.locator("#aRows .userbtn", has_text="bob").first.click()
+            pg.wait_for_selector("#dlgUserIps[open] table.uip tbody tr")
+            check(pg.locator("#dlgUserIps table.uip tbody tr").count() == 2 and "bob" in pg.inner_text("#uipTitle"), "UI: clicking a user name opens their IP address history")
+            pg.click("#uipClose")
+            check(not pg.locator("#dlgUserIps").evaluate("d => d.open"), "UI: IP history dialog closes")
             # ---- IP lookup (ip-api.com) ----
             check(s.get(base + "/api/ipinfo?ip=8.8.8.8").status_code == 403 and s.get(base + "/api/config").json()["ip_lookup"] is False, "IP lookup is off by default and refuses requests")
             pg.goto(base + "/"); pg.click("#tabAct"); pg.wait_for_selector("#aNow .nowitem")
