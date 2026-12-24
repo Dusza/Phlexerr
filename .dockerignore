@@ -3,3 +3,13 @@ tests
 __pycache__
 *.pyc
 .env
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+ipinfo.json
+geodb
+*.mmdb
+settings.json
+data

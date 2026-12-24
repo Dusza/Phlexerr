@@ -1111,6 +1111,8 @@ try:
             check(ed["ok"] is False and "not allowed to use GeoIP Insights" in ed["message"] and "PERMISSION_REQUIRED" in ed["message"] and "GeoLite" in ed["message"] and "did not accept" not in ed["message"], f"MaxMind: a missing permission is told apart from a wrong login ({ed})")
             check("did not accept" in s.post(base + "/api/ipmm/test", json={"values": {"mm_key": "wrong-key"}}).json()["message"] and s.post(base + "/api/ipmm/test", json={"values": {}}).json()["ok"] is True, "MaxMind: a wrong key is still reported as a wrong login, and the saved login works again")
             check(s.post(base + "/api/ipmm/backfill", json={"action": "bogus"}).status_code == 400 and requests.post(base + "/api/ipmm/backfill", json={"action": "plan"}, headers={"X-Requested-With": "phlexerr"}).status_code == 401, "MaxMind backfill: bad actions and logged-out calls are refused")
+            ign = lambda *names: all(subprocess.run(["git", "check-ignore", "-q", n], cwd=ROOT).returncode == 0 for n in names)
+            check(ign("ipcache.db", "ipcache.db-wal", "ipcache.db-shm", "ipinfo.json", "geodb/dbip-city-lite.mmdb", "settings.json", "data/ipcache.db", "x/anything.sqlite"), "git ignores the IP store and the other data files, so your addresses cannot be committed by mistake")
             check((os.stat(os.path.join(CFG1, "ipcache.db")).st_mode & 0o777) == 0o600, "the local store of IP answers is private (mode 600)")
             sys.path.insert(0, ROOT)
             from types import SimpleNamespace

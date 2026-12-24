@@ -5,6 +5,20 @@ data/
 settings.json
 protection.json
 deletions.log
+# IP data and other files the app keeps in its data folder (they hold your users' IP addresses)
+ipcache.db
+ipcache.db-wal
+ipcache.db-shm
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+ipinfo.json
+geodb/
+*.mmdb
+*.mmdb.gz
+keep.json
 # Python / tooling
 __pycache__/
 *.pyc
