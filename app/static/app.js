@@ -1146,7 +1146,7 @@ async function showUipMap(d) {
   const pts = d.ips.filter((g) => g.lat != null && g.lon != null);
   if (!pts.length) { box.hidden = true; return; }
   const map = uipMapObj = L.map(box, { scrollWheelZoom: false }).setView([pts[0].lat, pts[0].lon], 5);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' }).addTo(map);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, referrerPolicy: "origin", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' }).addTo(map);
   const max = Math.max(...pts.map((g) => g.plays));
   L.heatLayer(pts.map((g) => [g.lat, g.lon, Math.max(0.15, g.plays / max)]), { radius: 30, blur: 24, minOpacity: 0.3, maxZoom: 9 }).addTo(map);
   for (const g of [...pts].sort((a, b) => b.plays - a.plays)) {                      // small ones on top, so every address can be clicked
