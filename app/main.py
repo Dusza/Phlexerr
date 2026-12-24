@@ -97,7 +97,7 @@ def headers(resp):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "same-origin"
-    resp.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    resp.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'"
     if request.path.startswith("/api/") and not request.path.startswith("/api/poster/"):
         # /api/items revalidates with its ETag (a 304 costs almost nothing); everything else is never stored
         resp.headers["Cache-Control"] = "no-cache" if request.path == "/api/items" else "no-store"

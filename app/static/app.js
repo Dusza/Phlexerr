@@ -1096,6 +1096,34 @@ const alertText = (a) => {
     : `Played from ${a.miles.toLocaleString()} miles away only ${a.hours} hour${a.hours === 1 ? "" : "s"} after the last play. That is too fast to travel.`;
 };
 const alertHtml = (a) => `<li>${esc(fmtDate(a.at))}: ${esc(alertText(a))} <span class="muted">${ipHtml(a.ip_a)} and ${ipHtml(a.ip_b)}</span></li>`;
+// ---------- map of one user's addresses (OpenStreetMap tiles, loaded only when asked for) ----------
+let uipMapObj = null;
+function loadLeaflet() {
+  if (window.L && L.heatLayer) return Promise.resolve();
+  if (loadLeaflet.p) return loadLeaflet.p;
+  const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "/static/vendor/leaflet/leaflet.css"; document.head.appendChild(css);
+  const script = (src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("Could not load the map.")); document.head.appendChild(s); });
+  return (loadLeaflet.p = script("/static/vendor/leaflet/leaflet.js").then(() => script("/static/vendor/leaflet/leaflet-heat.js")).catch((e) => { loadLeaflet.p = null; throw e; }));
+}
+function destroyUipMap() { if (uipMapObj) { uipMapObj.remove(); uipMapObj = null; } }
+async function showUipMap(d) {
+  const box = $("#uipMap"); box.hidden = false;
+  try { await loadLeaflet(); } catch (e) { box.hidden = true; $("#uipMapNote").textContent = e.message; return; }
+  destroyUipMap();
+  const pts = d.ips.filter((g) => g.lat != null && g.lon != null);
+  if (!pts.length) { box.hidden = true; return; }
+  const map = uipMapObj = L.map(box, { scrollWheelZoom: false }).setView([pts[0].lat, pts[0].lon], 5);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' }).addTo(map);
+  const max = Math.max(...pts.map((g) => g.plays));
+  L.heatLayer(pts.map((g) => [g.lat, g.lon, Math.max(0.15, g.plays / max)]), { radius: 30, blur: 24, minOpacity: 0.3, maxZoom: 9 }).addTo(map);
+  for (const g of [...pts].sort((a, b) => b.plays - a.plays)) {                      // small ones on top, so every address can be clicked
+    L.circleMarker([g.lat, g.lon], { radius: 5 + 9 * Math.sqrt(g.plays / max), color: "#fff", weight: 1.5, fillColor: g.home ? "#e5a00d" : (g.flags || []).length ? "#d9534f" : "#3b82f6", fillOpacity: 0.85 })
+      .addTo(map).bindPopup(`<b>${esc(g.ip)}</b>${g.home ? " (usual place)" : ""}<br>${esc(g.place)}<br>${g.plays.toLocaleString()} play${g.plays === 1 ? "" : "s"}, last seen ${esc(fmtDate(g.last))}${(g.flags || []).length ? "<br>" + esc(g.flags.map((f) => f.label).join(", ")) : ""}`);
+  }
+  const fit = () => { map.invalidateSize(); if (pts.length > 1) map.fitBounds(L.latLngBounds(pts.map((g) => [g.lat, g.lon])).pad(0.3), { maxZoom: 9 }); else map.setView([pts[0].lat, pts[0].lon], 9); };
+  fit(); setTimeout(() => { if (uipMapObj === map) fit(); }, 120);
+}
+$("#dlgUserIps").addEventListener("close", destroyUipMap);
 async function showUserIps(user) {
   $("#uipTitle").textContent = "IP address history: " + user;
   $("#uipBody").innerHTML = '<p class="muted">Reading play history…</p>'; $("#uipNote").textContent = "";
@@ -1111,8 +1139,16 @@ async function showUserIps(user) {
     const rows = d.ips.map((g) => `<tr><td>${ipHtml(g.ip)}${g.home ? ' <span class="flag">Usual place</span>' : ""}${flagsHtml(g) ? "<div>" + flagsHtml(g) + "</div>" : ""}</td>
       <td class="place" data-l="Location">${esc(g.place)}</td>
       <td data-l="Distance">${g.miles != null ? esc(g.miles.toLocaleString()) + " mi" : ""}</td><td data-l="Plays">${g.plays}</td><td data-l="Last seen">${esc(fmtDate(g.last))}</td><td class="c-first">${esc(fmtDate(g.first))}</td><td class="c-dev">${esc([...g.platforms, ...g.players.filter((x) => !g.platforms.includes(x))].join(", "))}</td></tr>`).join("");
-    $("#uipBody").innerHTML = `${notes.join("")}<p class="muted">${d.ips.length} address${d.ips.length === 1 ? "" : "es"}, newest first.${d.home && d.home.place ? ` Usual place: ${esc(d.home.place)}. Distances are from there.` : ""} Click an address for more details and a map.</p>
+    destroyUipMap();
+    const located = d.ips.some((g) => g.lat != null && g.lon != null);
+    const mapBar = located ? `<div class="mapbar"><button type="button" class="btn small" id="uipMapBtn" aria-expanded="false">Show map</button> <span class="muted" id="uipMapNote">The map pictures come from OpenStreetMap. No address or name is sent to them.</span></div><div id="uipMap" hidden role="img" aria-label="Map of this user's IP addresses"></div>` : "";
+    $("#uipBody").innerHTML = `${notes.join("")}${mapBar}<p class="muted">${d.ips.length} address${d.ips.length === 1 ? "" : "es"}, newest first.${d.home && d.home.place ? ` Usual place: ${esc(d.home.place)}. Distances are from there.` : ""} Click an address for more details and a map.</p>
       <div class="tblwrap"><table class="uip"><thead><tr><th>IP address</th><th>Location</th><th>Distance</th><th>Plays</th><th>Last seen</th><th class="c-first">First seen</th><th class="c-dev">Devices</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    if (located) $("#uipMapBtn").onclick = () => {
+      const btn = $("#uipMapBtn"), open = btn.getAttribute("aria-expanded") !== "true";
+      btn.setAttribute("aria-expanded", String(open)); btn.textContent = open ? "Hide map" : "Show map";
+      if (open) showUipMap(d); else { destroyUipMap(); $("#uipMap").hidden = true; }
+    };
     $("#uipNote").textContent = (d.truncated ? `Based on the newest ${d.plays_read.toLocaleString()} of ${d.plays_total.toLocaleString()} plays. ` : `Based on ${d.plays_read.toLocaleString()} plays. `) + "Locations are approximate.";
   } catch (e) { $("#uipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
 }

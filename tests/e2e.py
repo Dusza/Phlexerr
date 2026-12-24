@@ -1,5 +1,6 @@
 """End-to-end test against the mock services. Run: python3 tests/e2e.py"""
 import json
+import base64
 import os
 import shutil
 import subprocess
@@ -969,6 +970,24 @@ try:
             check("miles apart" in ut and " mi" in ut and "Usual place" in ut and "New country: Farland" in ut and "different addresses" in ut and " km" not in ut, "UI: IP history shows warnings, places and distances in miles")
             check(pg.locator("#dlgUserIps .ipi, #dlgUserIps .ipbubble").count() == 0 and "📍" not in pg.inner_text("#dlgUserIps") and pg.locator("#dlgUserIps .ipbtn").count() >= 3, f"UI: IP history has clickable addresses, no info icon and no pushpin ({pg.locator('#dlgUserIps .ipbtn').count()}, {pg.locator('#dlgUserIps .ipi').count()})")
             pg.screenshot(path=os.path.join(shots, "ui_ip_history.png"))
+            # ---- map of the user's addresses (OpenStreetMap tiles) ----
+            tiles = []
+            def tile(route):
+                tiles.append(route.request.url)
+                route.fulfill(status=200, content_type="image/png", body=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
+            pg.route("https://tile.openstreetmap.org/**", tile)
+            check(pg.is_visible("#uipMapBtn") and pg.locator("#uipMap:visible").count() == 0 and not tiles, "UI: the map starts closed and nothing is requested from OpenStreetMap yet")
+            pg.click("#uipMapBtn"); pg.wait_for_selector("#uipMap.leaflet-container")
+            pg.wait_for_selector("#uipMap .leaflet-heatmap-layer"); pg.wait_for_function("document.querySelectorAll('#uipMap img.leaflet-tile').length > 0")
+            nm = pg.locator("#uipMap path.leaflet-interactive").count()
+            check(nm == 6 and pg.locator("#uipMap .leaflet-heatmap-layer").count() == 1 and tiles and all(u.startswith("https://tile.openstreetmap.org/") and u.endswith(".png") for u in tiles) and "OpenStreetMap" in pg.inner_text("#uipMap .leaflet-control-attribution"),
+                  f"UI: the map shows a heat layer, one dot per located address ({nm}), OpenStreetMap tiles and credit")
+            pg.wait_for_timeout(400); pg.locator("#uipMap path.leaflet-interactive").first.click(force=True)
+            check("play" in pg.inner_text("#uipMap .leaflet-popup-content") and "." in pg.inner_text("#uipMap .leaflet-popup-content"), "UI: clicking a dot shows its address, place and plays")
+            pg.screenshot(path=os.path.join(shots, "ui_ip_map.png"))
+            pg.click("#uipMapBtn")
+            check(pg.locator("#uipMap:visible").count() == 0 and pg.locator("#uipMapBtn").inner_text() == "Show map", "UI: the map can be hidden again")
+            pg.unroute("https://tile.openstreetmap.org/**")
             pg.locator("#dlgUserIps .ipbtn", has_text="1.1.1.1").first.click(); pg.wait_for_selector("#dlgIp[open] .ipgrid")
             ipt2 = pg.inner_text("#dlgIp")
             check("Farville" in ipt2 and "Example ISP" in ipt2 and "Map" in ipt2 and pg.locator("#dlgIp a[href*=openstreetmap][target=_blank]").count() == 1, "UI: clicking an address in the history opens its details with a map link")
