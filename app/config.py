@@ -69,7 +69,8 @@ class Config:
         self.trust_proxy = _b("TRUST_PROXY", False)  # honour X-Forwarded-* / CF-Connecting-IP
         self.config_dir = _s("CONFIG_DIR", "/config")
         self.ipinfo_api = _s("IPINFO_API_URL", "http://ip-api.com").rstrip("/")   # free tier of ip-api.com is plain HTTP
-        self.ipinfo_raw = {}  # optional IP lookup on/off (saved from the Settings page)
+        self.dbip_url = _s("DBIP_DOWNLOAD_URL", "https://download.db-ip.com/free").rstrip("/")   # free DB-IP Lite files (CC BY 4.0)
+        self.ipinfo_raw = {}  # optional IP lookup on/off and source (saved from the Settings page)
 
     # Settings that can be edited in the web UI (they override environment variables).
     URL_FIELDS = ("plex_url", "tautulli_url", "radarr_url", "sonarr_url", "seerr_url", "plex_link_base")
@@ -96,8 +97,9 @@ class Config:
         for k in ("leaving_enabled", "leaving_name", "leaving_days", "leaving_pin"):
             if isinstance(d.get(k), str):
                 self.leaving_raw[k] = d[k].strip()
-        if isinstance(d.get("ip_lookup"), str):
-            self.ipinfo_raw["ip_lookup"] = d["ip_lookup"].strip()
+        for k in ("ip_lookup", "ip_provider"):
+            if isinstance(d.get(k), str):
+                self.ipinfo_raw[k] = d[k].strip()
         if isinstance(d.get("plex_libraries"), str):
             self.plex_libraries_raw = d["plex_libraries"].strip()
             self.plex_libraries = [x.strip().lower() for x in self.plex_libraries_raw.split(",") if x.strip()]

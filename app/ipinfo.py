@@ -6,10 +6,11 @@ import time
 
 import requests
 
-from . import store
+from . import geodb, store
 
-FIELDS = ("ip_lookup",)
-DEFAULTS = {"ip_lookup": "false"}
+FIELDS = ("ip_lookup", "ip_provider")
+DEFAULTS = {"ip_lookup": "false", "ip_provider": "ipapi"}
+PROVIDERS = ("ipapi", "dbip")
 CACHE_FILE = "ipinfo.json"
 TTL = 30 * 86400
 MAX_CACHE = 2000
@@ -20,13 +21,21 @@ def validate(values):
     for k, v in values.items():
         if k not in FIELDS:
             return f"unknown setting: {k}"
-        if not isinstance(v, str) or v.strip() not in ("true", "false"):
+        if k == "ip_provider":
+            if not isinstance(v, str) or v.strip() not in PROVIDERS:
+                return "unknown IP lookup source"
+        elif not isinstance(v, str) or v.strip() not in ("true", "false"):
             return "invalid on/off value"
     return None
 
 
 def enabled(raw):
     return str((raw or {}).get("ip_lookup", DEFAULTS["ip_lookup"])).strip() == "true"
+
+
+def provider(raw):
+    p = str((raw or {}).get("ip_provider", DEFAULTS["ip_provider"])).strip()
+    return p if p in PROVIDERS else DEFAULTS["ip_provider"]
 
 
 def classify(ip):
@@ -43,6 +52,13 @@ def classify(ip):
 
 def peek_many(cfg, ips):
     """{ip: remembered result} for the addresses already looked up. Never calls ip-api.com."""
+    if provider(cfg.ipinfo_raw) == "dbip":              # local files: every address can be answered at once
+        out = {}
+        for ip in ips:
+            d = None if classify(ip)[1] else geodb.lookup(cfg, classify(ip)[0])
+            if d and not d.get("error"):
+                out[ip] = d
+        return out
     cache, out = store.read_json(cfg, CACHE_FILE, {}), {}
     for ip in ips:
         clean, why = classify(ip)
@@ -59,6 +75,10 @@ def lookup(cfg, ip):
         return {"error": "That doesn't look like an IP address."}
     if why == "private":
         return {"private": True}
+    if provider(cfg.ipinfo_raw) == "dbip":
+        geodb.maybe_refresh(cfg)
+        d = geodb.lookup(cfg, clean)
+        return d if d is not None else {"error": "The DB-IP database is not downloaded yet. Open Settings and press Download database."}
     cache = store.read_json(cfg, CACHE_FILE, {})
     hit = cache.get(clean)
     if hit and time.time() - hit.get("at", 0) < TTL:

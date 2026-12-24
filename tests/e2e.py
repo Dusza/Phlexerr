@@ -62,7 +62,7 @@ def start_app(port, dry_run, cfgdir, extra=None):
            "TAUTULLI_URL": MOCK + "/tautulli", "TAUTULLI_API_KEY": "tautullikey",
            "RADARR_URL": MOCK + "/radarr", "RADARR_API_KEY": "radarrkey",
            "SONARR_URL": MOCK + "/sonarr", "SONARR_API_KEY": "sonarrkey",
-           "SEERR_URL": MOCK + "/seerr", "SEERR_API_KEY": "seerrkey", "IMDB_BASE_URL": MOCK + "/imdb", "MDBLIST_BASE_URL": MOCK + "/mdblist", "TMDB_IMAGE_BASE_URL": MOCK + "/img", "IPINFO_API_URL": MOCK + "/ipapi",
+           "SEERR_URL": MOCK + "/seerr", "SEERR_API_KEY": "seerrkey", "IMDB_BASE_URL": MOCK + "/imdb", "MDBLIST_BASE_URL": MOCK + "/mdblist", "TMDB_IMAGE_BASE_URL": MOCK + "/img", "IPINFO_API_URL": MOCK + "/ipapi", "DBIP_DOWNLOAD_URL": MOCK + "/dbip",
            "APP_PASSWORD": PW, "DRY_RUN": "true" if dry_run else "false", "CONFIG_DIR": cfgdir, **(extra or {})}
     p = subprocess.Popen([sys.executable, "-m", "gunicorn", "-w", "1", "--threads", "4", "-b", f"127.0.0.1:{port}", "app.main:app"],
                          cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -1012,6 +1012,40 @@ try:
             wt = pg.inner_text("#aNow .ipwarn:not([hidden])")
             check("miles from usual" in wt and "New address" in wt and pg.locator("#aNow .ipwarn[hidden]").count() == 1, f"UI: live stream shows a warning only when something is unusual ({wt})")
             pg.unroute("**/api/activity")
+            # ---- DB-IP (local database) as the source ----
+            check(s.post(base + "/api/settings", json={"values": {"ip_provider": "bogus"}}).status_code == 400, "IP source: an unknown source is refused")
+            check(s.post(base + "/api/settings", json={"values": {"ip_provider": "dbip"}}).status_code == 200 and s.get(base + "/api/config").json()["ip_provider"] == "dbip", "IP source: DB-IP can be chosen")
+            check(not s.get(base + "/api/ipdb").json()["ready"] and "not downloaded" in (s.get(base + "/api/ipinfo?ip=8.8.8.8").json().get("error") or ""), "IP source: before the download, lookups say the database is missing")
+            up = s.post(base + "/api/ipdb/update", json={}); check(up.status_code == 200 and up.json().get("started") is True, f"IP source: the database download starts ({up.status_code} {up.text[:200]})")
+            for _ in range(60):
+                st = s.get(base + "/api/ipdb").json()
+                if not st["updating"]:
+                    break
+                time.sleep(0.25)
+            check(st["ready"] and st["asn"] and st["city"]["type"] == "DBIP-City-Lite" and not st["error"], f"IP source: the database downloads (last month's file is used when this month's is not out yet) {st}")
+            hits0 = requests.get(MOCK + "/__ipapi_hits").json()
+            q = s.get(base + "/api/ipinfo?ip=8.8.8.8").json()
+            check(q["city"] == "Testville" and q["isp"] == "Example ISP" and q["source"] == "dbip" and q["lat"] == 12.5 and q["hosting"] is False, "IP source: DB-IP lookup gives city, coordinates and provider")
+            q2 = s.get(base + "/api/ipinfo?ip=1.1.1.1").json()
+            check(q2["country"] == "Farland" and q2["hosting"] is True and not s.get(base + "/api/ipinfo?ip=9.9.9.9").json().get("city"), "IP source: hosting provider is guessed from its name; an unknown address gives no place")
+            check(s.get(base + "/api/ipinfo?ip=192.168.1.5").json().get("private") is True, "IP source: local addresses are still never looked up")
+            dd = s.get(base + "/api/user-ips", params={"user": "dave"}).json()
+            d1 = next(g for g in dd["ips"] if g["ip"] == "1.1.1.1")
+            check(dd["source"] == "dbip" and dd["pending"] == 0 and {f["k"] for f in d1["flags"]} == {"new", "far", "country", "vpn"} and any(x["kind"] == "travel" for x in dd["alerts"]),
+                  "IP source: the IP warnings work the same with DB-IP")
+            check(requests.get(MOCK + "/__ipapi_hits").json() == hits0, "IP source: DB-IP lookups never call ip-api.com")
+            pg.goto(base + "/"); pg.click("#btnSettings"); pg.wait_for_selector("#dlgSettings[open] #s_ip_provider")
+            pg.wait_for_function("document.querySelector('#ipdbState').textContent.includes('City database')")
+            check(pg.input_value("#s_ip_provider") == "dbip" and pg.is_visible("#ipdbBtn") and "Update database now" in pg.inner_text("#ipdbBtn") and "db-ip.com" in pg.inner_html("#ipProvNote"), "UI: Settings shows the source, the database state and a link to DB-IP.com")
+            pg.screenshot(path=os.path.join(shots, "ui_ip_settings.png"))
+            pg.select_option("#s_ip_provider", "ipapi")
+            check(pg.is_hidden("#ipdbBox") and "ip-api.com" in pg.inner_text("#ipProvNote"), "UI: choosing ip-api.com hides the database box")
+            pg.click("#setCancel")
+            pg.goto(base + "/"); pg.click("#tabAct"); pg.wait_for_selector("#aNow .nowitem")
+            pg.evaluate("showIp('8.8.8.8')"); pg.wait_for_selector("#dlgIp[open] .ipgrid")
+            check("db-ip.com" in pg.inner_html("#ipNote"), "UI: the address dialog credits DB-IP.com when it is the source")
+            pg.keyboard.press("Escape")
+            check(s.post(base + "/api/settings", json={"values": {"ip_provider": "ipapi"}}).status_code == 200, "IP source: switching back to ip-api.com works")
             check(requests.get(base + "/api/ipinfo?ip=8.8.8.8").status_code == 401, "IP lookup requires login")
             ip1 = s.get(base + "/api/ipinfo?ip=8.8.8.8").json()
             check(ip1.get("city") == "Testville" and ip1.get("isp") == "Example ISP" and ip1.get("timezone") == "Test/Zone" and ip1.get("host") == "host.example.net" and ip1.get("hosting") is True, "IP lookup returns city, ISP, timezone and host")
