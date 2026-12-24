@@ -14,7 +14,7 @@ from datetime import timedelta
 from flask import Flask, Response, jsonify, redirect, render_template_string, request, send_from_directory, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import browse, clients, collector, deleter, extlists, geodb, ipinfo, ipwatch, leaving, rows, rules, store, throwback
+from . import browse, clients, collector, deleter, extlists, geodb, ipinfo, ipstore, ipwatch, leaving, maxmind, mmbackfill, rows, rules, store, throwback
 from .clients import ApiError, Plex, Tautulli
 from .config import Config
 
@@ -184,7 +184,7 @@ def _validate(values):
         if k in Config.URL_FIELDS and v and not URL_RE.match(v):
             return "URLs must start with http:// or https://"
         if k in Config.SECRET_FIELDS and any(c.isspace() or ord(c) < 32 for c in v):
-            return f"{k.split('_')[0].title()} key/token must not contain spaces or line breaks"
+            return ("The MaxMind license key" if k == "mm_key" else f"{k.split('_')[0].title()} key/token") + " must not contain spaces or line breaks"
     return throwback.validate({k: v for k, v in values.items() if k in throwback.FIELDS}) or \
         leaving.validate({k: v for k, v in values.items() if k in leaving.FIELDS}) or \
         browse.validate({k: v for k, v in values.items() if k in browse.FIELDS}) or \
@@ -225,6 +225,51 @@ def api_ipdb_update():
     """Download or refresh the DB-IP files in the background."""
     started = geodb.start_update(cfg)
     return jsonify({**geodb.status(cfg), "started": started})
+
+
+@app.get("/api/ipmm")
+def api_ipmm_status():
+    """MaxMind: credit use this month, stored answers, and the history lookup job (Settings page)."""
+    return _nocache(jsonify(**maxmind.status(cfg), backfill=mmbackfill.status(cfg)))
+
+
+@app.post("/api/ipmm/test")
+def api_ipmm_test():
+    """One real lookup with the values typed in Settings (a blank key means the saved one). It uses one credit."""
+    values = {k: v for k, v in ((request.get_json(silent=True) or {}).get("values") or {}).items()
+              if k in ipinfo.FIELDS + ("mm_key",) and not (k == "mm_key" and not str(v).strip())}
+    err = _validate(values)
+    if err:
+        return jsonify(ok=False, message=err)
+    trial = copy.copy(cfg)
+    trial.ipinfo_raw = dict(cfg.ipinfo_raw)
+    trial.apply(values)
+    ok, msg = maxmind.test(trial)
+    return jsonify(ok=ok, message=msg)
+
+
+@app.post("/api/ipmm/backfill")
+def api_ipmm_backfill():
+    """Step 1 "plan": count the history addresses MaxMind has not answered yet (no credit used).
+    Step 2 "run": look them up. "cancel" stops a running job or clears the plan."""
+    action = (request.get_json(silent=True) or {}).get("action")
+    if action not in ("plan", "run", "cancel"):
+        return jsonify(error="unknown action"), 400
+    if action != "cancel" and ipinfo.provider(cfg.ipinfo_raw) != "maxmind":
+        return jsonify(error="Choose MaxMind as the source and save first."), 400
+    if action != "cancel" and not maxmind.configured(cfg):
+        return jsonify(error="Enter and save your MaxMind Account ID and license key first."), 400
+    if action == "plan":
+        bad = _need_tautulli()
+        if bad:
+            return bad
+        started = mmbackfill.plan(cfg)
+    elif action == "run":
+        started = mmbackfill.run(cfg)
+    else:
+        mmbackfill.cancel()
+        started = True
+    return jsonify(started=started, **mmbackfill.status(cfg))
 
 
 @app.post("/api/settings")
@@ -522,8 +567,8 @@ def api_user_ips():
         done = 0
         for ip in todo[:IP_LOOKUPS_PER_CALL]:
             d = ipinfo.lookup(cfg, ip)
-            if "limit" in str(d.get("error")):
-                break                                   # rate limited: the rest wait for the next open
+            if d.get("stop") or "limit" in str(d.get("error")):
+                break                                   # rate limited, over the monthly limit, or the login is wrong: the rest wait
             done += 1
             if d.get("lat") is not None:
                 geo[ip] = d

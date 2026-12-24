@@ -74,6 +74,15 @@ The Activity tab reads Tautulli: a live "Now playing" panel (updates by itself e
 
 **IP source.** In Settings you can choose where the location comes from. *ip-api.com* is an online service (see above). *DB-IP database* downloads the free [DB-IP Lite](https://db-ip.com) city and network files (about 60 MB, CC BY 4.0) into `geodb/` in the data folder, refreshes them monthly, and answers every lookup locally: no address leaves your server and there is no rate limit. It does not flag VPNs directly, so the VPN/hosting warning is a best guess from the provider's name. The download server can be changed with `DBIP_DOWNLOAD_URL`.
 
+**MaxMind GeoIP (optional, paid).** Choose *MaxMind GeoIP* and enter your MaxMind Account ID and license key in Settings (the key is write-only: it is never shown again, logged or sent back to the browser). You can pick GeoIP City Plus, GeoIP Insights (adds VPN and proxy flags) or the free GeoLite City service. The address you look up is sent to MaxMind; local addresses never are. Each lookup uses one credit, so:
+- Every answer is saved for good in `ipcache.db` in the data folder (mode 600), for all sources. Answers from the old `ipinfo.json` are copied into it once.
+- An address is asked for once. It is refreshed only when you open it by itself and the answer is older than the refresh age (90 days by default). If a refresh fails, the old answer is kept.
+- In the IP history, an address that ip-api.com already answered is shown from the store, with no paid lookup.
+- A monthly limit (1,000 by default, 0 = none) stops all lookups when reached. Settings shows how many you used. An account with no credit also stops lookups until you press *Test connection*.
+- *Look up my history once* counts the addresses in your Tautulli history that MaxMind has not answered yet (free), then looks them up only when you press the second button.
+
+The MaxMind address can be changed with `MAXMIND_API_URL` (used for tests).
+
 ## Request tab (search and request any title)
 
 Needs Seerr; the tab is hidden without it. Type two or more letters to search Seerr's catalogue for movies and shows. Each result shows Seerr's own status: **Available**, **Partially available**, **Requested** (approved and processing), **Pending** (waiting for approval) or **Blocklisted**. Titles that are already available, requested or pending have no button, so a request can't be duplicated. **Request** sends it to Seerr as the API key's user, which passes it on to Radarr or Sonarr; shows are requested with all seasons. Nothing is requested until you press the button.

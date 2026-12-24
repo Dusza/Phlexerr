@@ -124,7 +124,7 @@ These tools overlap a little but solve different problems. Pick by what you want
 - **Protect:** lock titles so they can never be deleted. Export your rules to a file and import them on another server or after a reinstall.
 - **Plex Home Screen:** build your own Home rows from criteria or IMDb/MDBList lists, add a daily "Released on this day" row, put titles in your own order, and request what's missing through Seerr.
 - **Request:** search for any movie or show and request it through Seerr, with live status badges (needs Seerr).
-- **Activity:** live "now playing" cards, a full watch history, and a Stop button for a stream (needs Tautulli). Optionally click an IP address to see where it is (city, provider), and get warnings about unusual addresses. Choose the free ip-api.com service or the free DB-IP Lite database kept on your own server (no address leaves it); off by default.
+- **Activity:** live "now playing" cards, a full watch history, and a Stop button for a stream (needs Tautulli). Optionally click an IP address to see where it is (city, provider), and get warnings about unusual addresses. Choose the free ip-api.com service, the free DB-IP Lite database kept on your own server (no address leaves it), or the paid MaxMind GeoIP web service (the most exact; every answer is saved on your server, so an address is paid for once); off by default.
 - **History:** everything deleted, and the space freed.
 - **Leaving Soon (optional):** warn viewers before you delete, without automating anything.
 

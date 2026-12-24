@@ -429,6 +429,35 @@ def ipapi(ip):
                    timezone="Test/Zone", isp="Example ISP", org="Example Org", **{"as": "AS64500 Example"}, reverse="host.example.net", mobile=False, proxy=far, hosting=not far, query=ip)
 
 
+MM_HITS = []
+MM_LOGIN = ("424242", "mm-test-key")          # a made-up login for the fake MaxMind service
+
+
+@app.get("/maxmind/geoip/v2.1/<kind>/<ip>")
+def maxmind_lookup(kind, ip):
+    a = request.authorization
+    if not a or (a.username, a.password) != MM_LOGIN:
+        return jsonify(code="AUTHORIZATION_INVALID", error="bad login"), 401
+    MM_HITS.append(ip)
+    if ip == "9.9.9.9":
+        return jsonify(code="IP_ADDRESS_NOT_FOUND", error="not found"), 404
+    if ip == "11.11.11.11":
+        return jsonify(code="INSUFFICIENT_FUNDS", error="no credit"), 402
+    far = ip == "1.1.1.1"
+    body = {"city": {"names": {"en": "Mmville"}}, "subdivisions": [{"names": {"en": "Mm Region"}}], "country": {"iso_code": "MM", "names": {"en": "Mmland"}},
+            "postal": {"code": "54321"}, "location": {"latitude": 40.5 if not far else -33.9, "longitude": -70.25 if not far else 151.2, "time_zone": "Mm/Zone", "accuracy_radius": 20},
+            "traits": {"isp": "Mm ISP", "organization": "Mm Org", "autonomous_system_number": 64511, "autonomous_system_organization": "Mm Networks", "user_type": "residential"},
+            "maxmind": {"queries_remaining": 4321}}
+    if kind == "insights" and far:
+        body["anonymous"] = {"is_anonymous_vpn": True}
+    return jsonify(body)
+
+
+@app.get("/__mm_hits")
+def maxmind_hits():
+    return jsonify(MM_HITS)
+
+
 @app.get("/dbip/<name>")
 def dbip_file(name):
     """The DB-IP Lite download. The city file is only published for LAST month, so the app has to fall back to it."""
