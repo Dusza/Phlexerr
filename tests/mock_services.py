@@ -438,6 +438,8 @@ def maxmind_lookup(kind, ip):
     a = request.authorization
     if not a or (a.username, a.password) != MM_LOGIN:
         return jsonify(code="AUTHORIZATION_INVALID", error="bad login"), 401
+    if kind == "insights":
+        return jsonify(code="PERMISSION_REQUIRED", error="no permission"), 403
     MM_HITS.append(ip)
     if ip == "9.9.9.9":
         return jsonify(code="IP_ADDRESS_NOT_FOUND", error="not found"), 404

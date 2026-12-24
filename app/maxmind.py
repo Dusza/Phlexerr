@@ -103,9 +103,13 @@ def lookup(cfg, ip, count_use=True):
         j = r.json()
     except ValueError:
         j = {}
-    if r.status_code in (401, 403):
+    code = str(j.get("code") or "") if isinstance(j, dict) else ""
+    if r.status_code == 403:                              # the login is fine, but this account may not use this service
+        name = EDITIONS[edition(cfg.ipinfo_raw)][0]
+        return {"error": f"Your MaxMind account is not allowed to use {name} ({code or 'HTTP 403'}). It needs a GeoIP trial or service credit for that service. If you only have a free GeoLite account, choose \"GeoLite City (free)\" as the MaxMind service.", "stop": True}
+    if r.status_code == 401:
         _state["bad_login"] = True
-        return {"error": "MaxMind did not accept the Account ID or license key. Check them in Settings.", "stop": True}
+        return {"error": f"MaxMind did not accept the Account ID or license key ({code or 'HTTP 401'}). Use the Account ID number and a license key from your MaxMind account portal, not the Account ID twice. A key that you replaced or deleted no longer works.", "stop": True}
     _state["bad_login"] = False
     if r.status_code == 402:
         _state["no_funds"] = True
