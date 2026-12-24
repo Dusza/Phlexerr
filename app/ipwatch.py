@@ -71,7 +71,6 @@ def analyze(plays, geo, now):
             g["flags"].append(dict(k="new", label="New address"))
         if info:
             g["place"], g["country"] = _place(info), info.get("country") or ""
-            g["info"] = {k: info.get(k) for k in ("city", "region", "country", "zip", "lat", "lon", "timezone", "isp", "org", "asn", "host", "mobile", "proxy", "hosting")}
             if home_info and not g["home"]:
                 g["miles"] = miles(home_info, info)
                 if g["miles"] is not None:
