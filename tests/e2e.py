@@ -972,8 +972,9 @@ try:
             pg.screenshot(path=os.path.join(shots, "ui_ip_history.png"))
             # ---- map of the user's addresses (OpenStreetMap tiles) ----
             tiles = []
+            refs = []
             def tile(route):
-                tiles.append(route.request.url)
+                tiles.append(route.request.url); refs.append(route.request.headers.get("referer", ""))
                 route.fulfill(status=200, content_type="image/png", body=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
             pg.route("https://tile.openstreetmap.org/**", tile)
             check(pg.is_visible("#uipMapBtn") and pg.locator("#uipMap:visible").count() == 0 and not tiles, "UI: the map starts closed and nothing is requested from OpenStreetMap yet")
@@ -982,6 +983,7 @@ try:
             nm = pg.locator("#uipMap path.leaflet-interactive").count()
             check(nm == 6 and pg.locator("#uipMap .leaflet-heatmap-layer").count() == 1 and tiles and all(u.startswith("https://tile.openstreetmap.org/") and u.endswith(".png") for u in tiles) and "OpenStreetMap" in pg.inner_text("#uipMap .leaflet-control-attribution"),
                   f"UI: the map shows a heat layer, one dot per located address ({nm}), OpenStreetMap tiles and credit")
+            check(refs and all(r.rstrip("/") == base.rstrip("/") for r in refs), "UI: map tile requests send the app origin as Referer, which OpenStreetMap requires")
             pg.wait_for_timeout(400); pg.locator("#uipMap path.leaflet-interactive").first.click(force=True)
             check("play" in pg.inner_text("#uipMap .leaflet-popup-content") and "." in pg.inner_text("#uipMap .leaflet-popup-content"), "UI: clicking a dot shows its address, place and plays")
             pg.screenshot(path=os.path.join(shots, "ui_ip_map.png"))
