@@ -1143,12 +1143,15 @@ const fmtClock = (sec) => { sec = Math.max(0, sec | 0); const h = Math.floor(sec
 const thumbUrl = (p, av) => (p ? `/api/plexthumb?img=${encodeURIComponent(p)}${av ? "&avatar=1" : ""}` : "");
 const isPrivIp = (ip) => /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.)/.test(ip) || /^(::1?$|f[cd]|fe80)/i.test(ip) || !ip;
 const ipHtml = (ip) => (ip && S.cfg && S.cfg.ip_lookup && !isPrivIp(ip) ? `<button type="button" class="ipbtn" data-ip="${esc(ip)}" title="Show where this address is">${esc(ip)}</button>` : esc(ip));
-async function showIp(ip) {
+const SRC_NAMES = { ipapi: "ip-api.com", maxmind: "MaxMind", dbip: "DB-IP" };
+// A small note when a place came from another source than the one chosen in Settings (for example an old ip-api.com answer after switching to MaxMind).
+const oldSrcHtml = (src) => (src && S.cfg && S.cfg.ip_provider && src !== S.cfg.ip_provider ? `<div class="muted srcnote" title="This answer came from ${esc(SRC_NAMES[src] || src)}. Click the address and press Look up again to ask ${esc(SRC_NAMES[S.cfg.ip_provider] || S.cfg.ip_provider)}.">from ${esc(SRC_NAMES[src] || src)}</div>` : "");
+async function showIp(ip, refresh) {
   $("#ipTitle").textContent = "IP address: " + ip;
   $("#ipBody").innerHTML = '<p class="muted">Looking up…</p>'; $("#ipNote").textContent = "";
   $("#dlgIp").showModal();
   try {
-    const d = await api("/api/ipinfo?ip=" + encodeURIComponent(ip));
+    const d = await api("/api/ipinfo?ip=" + encodeURIComponent(ip) + (refresh ? "&refresh=1" : ""));
     if (d.private) { $("#ipBody").innerHTML = '<p>This is a local network address, so there is nothing to look up.</p>'; return; }
     if (d.error) { $("#ipBody").innerHTML = `<div class="notice err">${esc(d.error)}</div>`; return; }
     const place = [d.city, d.region, d.country].filter(Boolean).join(", ");
@@ -1158,7 +1161,11 @@ async function showIp(ip) {
     const map = hasXY ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(d.lat)}&mlon=${encodeURIComponent(d.lon)}#map=10/${encodeURIComponent(d.lat)}/${encodeURIComponent(d.lon)}" target="_blank" rel="noopener noreferrer">Open map ↗</a>` : "";
     const rows = [["Location", esc(place)], ["Postal code", esc(d.zip)], ["Coordinates", coords], ["Map", map], ["Timezone", esc(d.timezone)], ["Provider (ISP)", esc(d.isp)],
       ["Organisation", d.org && d.org !== d.isp ? esc(d.org) : ""], ["Network (ASN)", esc(d.asn)], ["Host name", esc(d.host)], ["Note", esc(flags)]];
-    $("#ipBody").innerHTML = '<div class="ipgrid">' + rows.filter((r) => r[1]).map((r) => `<div class="k">${esc(r[0])}</div><div class="v">${r[1]}</div>`).join("") + "</div>";
+    const prov = S.cfg && S.cfg.ip_provider, again = prov === "maxmind" || prov === "ipapi";
+    const srcLine = d.source ? `Answer from ${esc(SRC_NAMES[d.source] || d.source)}${d.saved ? ", saved " + esc(fmtDate(d.saved)) : ""}${d.stale ? ". A new lookup failed, so this is the old answer (" + esc(d.stale_error || "") + ")" : ""}.` : "";
+    $("#ipBody").innerHTML = '<div class="ipgrid">' + rows.filter((r) => r[1]).map((r) => `<div class="k">${esc(r[0])}</div><div class="v">${r[1]}</div>`).join("") + "</div>"
+      + (srcLine ? `<p class="muted srcline">${srcLine}</p>` : "") + (again ? `<p><button type="button" class="btn small" id="ipAgain">Look up again${prov === "maxmind" ? " (uses 1 credit)" : ""}</button></p>` : "");
+    if (again) $("#ipAgain").onclick = () => showIp(ip, true);
     $("#ipNote").innerHTML = S.cfg && S.cfg.ip_provider === "dbip" ? 'Approximate. Data by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP.com</a>' : S.cfg && S.cfg.ip_provider === "maxmind" ? "Approximate: from MaxMind" + (d.stale ? ". This answer is old, and a new lookup failed" : d.cached ? ", saved on this server" : "") : "Approximate: from ip-api.com";
   } catch (e) { $("#ipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
 }
@@ -1215,7 +1222,7 @@ async function showUserIps(user) {
     if (!d.lookup) notes.push(`<p class="muted">Turn on IP lookup in Settings to also check distance, country and VPN use.</p>`);
     else if (d.pending) notes.push(`<p class="muted">${d.pending} more address${d.pending === 1 ? "" : "es"} still to look up. Close this window and open it again in a minute.</p>`);
     const rows = d.ips.map((g) => `<tr><td>${ipHtml(g.ip)}${g.home ? ' <span class="flag">Usual place</span>' : ""}${flagsHtml(g) ? "<div>" + flagsHtml(g) + "</div>" : ""}</td>
-      <td class="place" data-l="Location">${esc(g.place)}</td>
+      <td class="place" data-l="Location">${esc(g.place)}${oldSrcHtml(g.source)}</td>
       <td data-l="Distance">${g.miles != null ? esc(g.miles.toLocaleString()) + " mi" : ""}</td><td data-l="Plays">${g.plays.toLocaleString()}</td><td data-l="Last seen">${esc(fmtDate(g.last))}</td><td class="c-first">${esc(fmtDate(g.first))}</td><td class="c-dev">${esc([...g.platforms, ...g.players.filter((x) => !g.platforms.includes(x))].join(", "))}</td></tr>`).join("");
     destroyUipMap();
     const located = d.ips.some((g) => g.lat != null && g.lon != null);

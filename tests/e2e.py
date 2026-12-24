@@ -1092,6 +1092,7 @@ try:
                 time.sleep(0.25)
             check(bf["phase"] == "ready" and bf["total"] >= 1 and len(MM()) == hits_plan, f"MaxMind backfill: counting finds addresses and spends nothing ({bf})")
             total = bf["total"]
+            s.get(base + "/api/user-ips", params={"user": "dave"})           # opened before the lookups: this answer is kept for a few minutes
             check(s.post(base + "/api/ipmm/backfill", json={"action": "run"}).json()["started"] is True, "MaxMind backfill: the lookups start only when asked")
             for _ in range(120):
                 bf = s.get(base + "/api/ipmm").json()["backfill"]
@@ -1099,6 +1100,12 @@ try:
                     break
                 time.sleep(0.25)
             check(bf["phase"] == "done" and bf["done"] == total and bf["failed"] == 0 and len(MM()) == hits_plan + total, f"MaxMind backfill: every counted address was looked up once ({bf})")
+            dd = s.get(base + "/api/user-ips", params={"user": "dave"}).json()
+            check(all(g["place"] == "Mmville, Mm Region, Mmland" for g in dd["ips"]), f"MaxMind: the IP history shows the new answers right after the lookups ({[g['place'] for g in dd['ips']]})")
+            h0 = len(MM()); s.get(base + "/api/ipinfo?ip=4.4.4.4")
+            fr = s.get(base + "/api/ipinfo?ip=4.4.4.4&refresh=1").json()
+            check(len(MM()) == h0 + 1 and not fr.get("cached") and fr["source"] == "maxmind" and s.get(base + "/api/ipinfo?ip=4.4.4.4").json().get("cached") is True and len(MM()) == h0 + 1,
+                  "MaxMind: Look up again asks MaxMind once, and later lookups use the new saved answer")
             s.post(base + "/api/ipmm/backfill", json={"action": "plan"})
             for _ in range(60):
                 bf = s.get(base + "/api/ipmm").json()["backfill"]
@@ -1130,6 +1137,14 @@ try:
             pg.screenshot(path=os.path.join(shots, "ui_mm_settings.png"))
             pg.select_option("#s_ip_provider", "dbip"); check(pg.is_hidden("#mmBox"), "UI: choosing another source hides the MaxMind box")
             pg.click("#setCancel")
+            pg.goto(base + "/"); pg.click("#tabAct"); pg.wait_for_selector("#aNow .nowitem")
+            check("from ip-api.com" in pg.evaluate("oldSrcHtml('ipapi')") and pg.evaluate("oldSrcHtml('maxmind')") == "", "UI: a place that came from another source is marked, one from the chosen source is not")
+            pg.evaluate("showIp('4.4.4.4')"); pg.wait_for_selector("#dlgIp[open] .ipgrid")
+            check("Answer from MaxMind, saved" in pg.inner_text("#ipBody") and "uses 1 credit" in pg.inner_text("#ipAgain"), "UI: the address dialog shows the source and a Look up again button")
+            n0 = len(MM()); pg.click("#ipAgain"); pg.wait_for_selector("#dlgIp[open] .ipgrid")
+            pg.wait_for_timeout(300)
+            check(len(MM()) == n0 + 1, "UI: Look up again asks MaxMind once")
+            pg.keyboard.press("Escape")
             check(s.post(base + "/api/settings", json={"values": {"ip_provider": "ipapi"}}).status_code == 200, "MaxMind: switching back to ip-api.com works")
             check(requests.get(base + "/api/ipinfo?ip=8.8.8.8").status_code == 401, "IP lookup requires login")
             ip1 = s.get(base + "/api/ipinfo?ip=8.8.8.8").json()
