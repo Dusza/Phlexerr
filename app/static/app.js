@@ -463,7 +463,7 @@ function resetFilters(keepHide = true) {
   renderFilterPills();
   saveFiltersToStorage();
 }
-for (const id of ["#btnReset", "#btnResetQuick"]) $(id)?.addEventListener("click", () => { resetFilters(); applyFilters(); });
+for (const id of ["#btnReset", "#btnResetQuick"]) $(id)?.addEventListener("click", () => { resetFilters(); S.sort = { key: "added_ts", dir: "desc" }; applyFilters(); });   // back to how the app first loads
 const PRESETS = {
   // automated downloads (e.g. IMDb lists): recently added, nobody requested them in Seerr, and nobody has watched them.
   // Every value is editable afterwards in the filter boxes.
@@ -1093,7 +1093,7 @@ const alertText = (a) => {
   return a.kind === "overlap" ? `Two streams at the same time from different addresses (${where}).`
     : `Played from ${a.miles.toLocaleString()} miles away only ${a.hours} hour${a.hours === 1 ? "" : "s"} after the last play. That is too fast to travel.`;
 };
-const alertHtml = (a) => `<li>${esc(fmtDate(a.at))}: ${esc(alertText(a))} <span class="muted">${ipHtml(a.ip_a)} and ${ipHtml(a.ip_b)}</span></li>`;
+const alertHtml = (a) => `<li>${esc(fmtDate(a.at))}: ${esc(alertText(a))} <span class="muted">${esc(a.ip_a)} and ${esc(a.ip_b)}</span></li>`;
 // Small bubble with the full lookup result for one address, so there is no need to open each one.
 function bubbleHtml(i) {
   const flags = [i.proxy && "VPN or proxy", i.hosting && "Data centre / hosting", i.mobile && "Mobile network"].filter(Boolean).join(", ");
@@ -1102,11 +1102,14 @@ function bubbleHtml(i) {
     ["Organisation", i.org && i.org !== i.isp ? i.org : ""], ["Network", i.asn], ["Host name", i.host], ["Note", flags]];
   return rows.filter((r) => r[1]).map((r) => `<div><span class="k">${esc(r[0])}</span> ${esc(r[1])}</div>`).join("") + (map ? `<div>${map}</div>` : "") + `<div class="muted">Approximate, from ip-api.com</div>`;
 }
-$("#uipBody").addEventListener("click", (e) => {
-  const b = e.target.closest(".ipi"); if (!b) return;
-  const bub = b.nextElementSibling, open = bub.hidden;
-  $("#uipBody").querySelectorAll(".ipbubble").forEach((x) => { x.hidden = true; x.previousElementSibling.setAttribute("aria-expanded", "false"); });
-  bub.hidden = !open; b.setAttribute("aria-expanded", String(open));
+const closeBubbles = () => $("#uipBody").querySelectorAll(".ipbubble").forEach((x) => { x.hidden = true; x.previousElementSibling.setAttribute("aria-expanded", "false"); });
+// The ⓘ opens or closes its bubble. A click or tap anywhere else (inside or outside the bubble, or off the dialog) closes it.
+$("#dlgUserIps").addEventListener("click", (e) => {
+  const b = e.target.closest(".ipi");
+  const bub = b && b.nextElementSibling, open = !!bub && bub.hidden;
+  if (e.target.closest(".ipbubble")) return;           // reading the bubble (or using its map link) keeps it open
+  closeBubbles();
+  if (b) { bub.hidden = !open; b.setAttribute("aria-expanded", String(open)); }
 });
 async function showUserIps(user) {
   $("#uipTitle").textContent = "IP address history: " + user;
@@ -1117,15 +1120,15 @@ async function showUserIps(user) {
     if (!d.ips.length) { $("#uipBody").innerHTML = "<p>No IP addresses are on record for this user.</p>"; return; }
     const notes = [];
     if (d.alerts.length) notes.push(`<div class="notice err"><b>Check these plays</b><ul>${d.alerts.map(alertHtml).join("")}</ul></div>`);
-    if (d.many) notes.push(`<div class="notice err"><b>${d.many} different addresses</b> in the last ${d.many_days} days. This can mean the account is shared.</div>`);
+    if (d.many) notes.push(`<div class="notice err"><b>${d.many.toLocaleString()} different addresses</b> in the last ${d.many_days} days. This can mean the account is shared.</div>`);
     if (!d.lookup) notes.push(`<p class="muted">Turn on IP lookup in Settings to also check distance, country and VPN use.</p>`);
     else if (d.pending) notes.push(`<p class="muted">${d.pending} more address${d.pending === 1 ? "" : "es"} still to look up. Close this window and open it again in a minute.</p>`);
-    const rows = d.ips.map((g) => `<tr><td>${g.wan ? "📍 " : ""}${ipHtml(g.ip)}${g.home ? ' <span class="flag">Usual place</span>' : ""}${flagsHtml(g) ? "<div>" + flagsHtml(g) + "</div>" : ""}</td>
+    const rows = d.ips.map((g) => `<tr><td>${esc(g.ip)}${g.home ? ' <span class="flag">Usual place</span>' : ""}${flagsHtml(g) ? "<div>" + flagsHtml(g) + "</div>" : ""}</td>
       <td class="place" data-l="Location">${esc(g.place)}${g.info ? ` <button type="button" class="ipi" aria-expanded="false" aria-label="Location details for ${esc(g.ip)}" title="Location details">ⓘ</button><div class="ipbubble" role="note" hidden>${bubbleHtml(g.info)}</div>` : ""}</td>
       <td data-l="Distance">${g.miles != null ? esc(g.miles.toLocaleString()) + " mi" : ""}</td><td data-l="Plays">${g.plays}</td><td data-l="Last seen">${esc(fmtDate(g.last))}</td><td class="c-first">${esc(fmtDate(g.first))}</td><td class="c-dev">${esc([...g.platforms, ...g.players.filter((x) => !g.platforms.includes(x))].join(", "))}</td></tr>`).join("");
-    $("#uipBody").innerHTML = `${notes.join("")}<p class="muted">${d.ips.length} address${d.ips.length === 1 ? "" : "es"}, newest first.${d.home && d.home.place ? ` Usual place: ${esc(d.home.place)}. Distances are from there.` : ""} Click an address to see where it is.</p>
+    $("#uipBody").innerHTML = `${notes.join("")}<p class="muted">${d.ips.length} address${d.ips.length === 1 ? "" : "es"}, newest first.${d.home && d.home.place ? ` Usual place: ${esc(d.home.place)}. Distances are from there.` : ""} Tap the ⓘ to see where an address is.</p>
       <div class="tblwrap"><table class="uip"><thead><tr><th>IP address</th><th>Location</th><th>Distance</th><th>Plays</th><th>Last seen</th><th class="c-first">First seen</th><th class="c-dev">Devices</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    $("#uipNote").textContent = (d.truncated ? `Based on the newest ${d.plays_read} of ${d.plays_total} plays. ` : `Based on ${d.plays_read} plays. `) + "Locations are approximate.";
+    $("#uipNote").textContent = (d.truncated ? `Based on the newest ${d.plays_read.toLocaleString()} of ${d.plays_total.toLocaleString()} plays. ` : `Based on ${d.plays_read.toLocaleString()} plays. `) + "Locations are approximate.";
   } catch (e) { $("#uipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
 }
 // One history per user, kept for 5 minutes, shared by the dialog and the warnings on live streams.
@@ -1156,6 +1159,8 @@ async function fillStreamWarnings() {
 }
 document.addEventListener("click", (e) => { const b = e.target.closest(".userbtn"); if (b) showUserIps(b.dataset.user); });
 $("#uipClose").onclick = () => $("#dlgUserIps").close();
+// A click on the dimmed area outside a dialog (the click lands on the <dialog> element itself) closes it.
+for (const id of ["#dlgUserIps", "#dlgIp"]) $(id).addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 function nowCard(x) {
   const rows = [["Product", x.product], ["Player", x.player], ["Quality", x.quality], null, ["Stream", x.stream], ["Container", x.container],
     ["Video", x.video], ["Audio", x.audio], ["Subtitle", x.subtitles], null, ["Location", (x.secure ? "🔒 " : "") + x.location, x.ip && x.location.startsWith("WAN") ? esc((x.secure ? "🔒 " : "") + "WAN: ") + ipHtml(x.ip) : null], ["Bandwidth", x.bandwidth ? x.bandwidth + " Mbps" : ""]];
