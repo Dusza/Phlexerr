@@ -14,7 +14,7 @@ from datetime import timedelta
 from flask import Flask, Response, jsonify, redirect, render_template_string, request, send_from_directory, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import browse, clients, collector, deleter, extlists, ipinfo, ipwatch, leaving, rows, rules, store, throwback
+from . import browse, clients, collector, deleter, extlists, geodb, ipinfo, ipwatch, leaving, rows, rules, store, throwback
 from .clients import ApiError, Plex, Tautulli
 from .config import Config
 
@@ -163,7 +163,7 @@ def index():
 @app.get("/api/config")
 def api_config():
     lv = _lv_conf()
-    return jsonify(dry_run=cfg.dry_run, default_password=cfg.default_password, services=cfg.services(), auth=not cfg.auth_disabled, leaving=lv["enabled"], leaving_days=lv["days"], ip_lookup=ipinfo.enabled(cfg.ipinfo_raw),
+    return jsonify(dry_run=cfg.dry_run, default_password=cfg.default_password, services=cfg.services(), auth=not cfg.auth_disabled, leaving=lv["enabled"], leaving_days=lv["days"], ip_lookup=ipinfo.enabled(cfg.ipinfo_raw), ip_provider=ipinfo.provider(cfg.ipinfo_raw),
                    max_batch=cfg.max_batch, history_days=cfg.history_days,
                    plex_link_base=cfg.plex_link_base or "https://app.plex.tv/desktop", refresh_hours=cfg.refresh_hours)
 
@@ -212,6 +212,19 @@ def api_ipinfo():
         return jsonify(error="IP lookup is off. Turn it on in Settings."), 403
     res = ipinfo.lookup(cfg, request.args.get("ip", ""))
     return jsonify(res), (400 if res.get("error") and "doesn't look" in res["error"] else 200)
+
+
+@app.get("/api/ipdb")
+def api_ipdb_status():
+    """State of the local DB-IP files (Settings page)."""
+    return _nocache(jsonify(geodb.status(cfg)))
+
+
+@app.post("/api/ipdb/update")
+def api_ipdb_update():
+    """Download or refresh the DB-IP files in the background."""
+    started = geodb.start_update(cfg)
+    return jsonify({**geodb.status(cfg), "started": started})
 
 
 @app.post("/api/settings")
@@ -473,7 +486,7 @@ def api_user_ips():
     if not user:
         return jsonify(error="No user given."), 400
     lookup_on = ipinfo.enabled(cfg.ipinfo_raw)
-    ck = (user.casefold(), lookup_on)
+    ck = (user.casefold(), lookup_on, ipinfo.provider(cfg.ipinfo_raw))
     with _uip_lock:
         hit = _uip_cache.get(ck)
     if hit and time.time() - hit[0] < UIP_TTL:
@@ -516,7 +529,7 @@ def api_user_ips():
                 geo[ip] = d
         pending = len(todo) - done                      # addresses not tried yet (an address that failed is not retried each time)
     res = ipwatch.analyze(plays, geo, int(time.time()))
-    body = dict(user=user, lookup=lookup_on, pending=pending, plays_read=seen, plays_total=total, truncated=seen < total, **res)
+    body = dict(user=user, lookup=lookup_on, source=ipinfo.provider(cfg.ipinfo_raw), pending=pending, plays_read=seen, plays_total=total, truncated=seen < total, **res)
     if not pending:
         with _uip_lock:
             _uip_cache[ck] = (time.time(), body)

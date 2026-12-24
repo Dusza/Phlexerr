@@ -713,12 +713,44 @@ function browseHtml(cur) {
     <label>Streaming region (two-letter country code)<input type="text" id="s_br_region" maxlength="2" value="${esc(cur.browse_region || "US")}" style="width:70px;text-transform:uppercase"></label>
   </fieldset>`;
 }
-function ipValues() { return { ip_lookup: String($("#s_ip_lookup").checked) }; }
+function ipValues() { return { ip_lookup: String($("#s_ip_lookup").checked), ip_provider: $("#s_ip_provider").value }; }
 function ipSettingsHtml(cur) {
+  const prov = cur.ip_provider === "dbip" ? "dbip" : "ipapi";
   return `<fieldset class="svc"><legend>IP lookup <span class="dim">(Activity tab, off by default)</span></legend>
-    <label class="check" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="s_ip_lookup" ${cur.ip_lookup === "true" ? "checked" : ""}> Let me click an address on the Activity tab to see where it is (city, provider, timezone)</label>
-    <div class="muted" style="grid-column:1/-1">Uses the free service <b>ip-api.com</b>, no account needed. Only the address you click is sent to them, never your Plex details, and local network addresses are never sent. Results are remembered here so each address is looked up once. Their free service is for personal, non-commercial use.</div>
+    <label class="check" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="s_ip_lookup" ${cur.ip_lookup === "true" ? "checked" : ""}> Show where an IP address is (city, provider, distance) and warn about unusual addresses</label>
+    <label style="grid-column:1/-1">Where the location comes from
+      <select id="s_ip_provider"><option value="ipapi" ${prov === "ipapi" ? "selected" : ""}>ip-api.com (online service)</option><option value="dbip" ${prov === "dbip" ? "selected" : ""}>DB-IP database (kept on this server)</option></select></label>
+    <div class="muted" style="grid-column:1/-1" id="ipProvNote"></div>
+    <div id="ipdbBox" style="grid-column:1/-1" hidden>
+      <div id="ipdbState" class="muted"></div>
+      <button type="button" class="btn small" id="ipdbBtn">Download database</button>
+    </div>
   </fieldset>`;
+}
+const ipProvText = {
+  ipapi: `Uses the free service <b>ip-api.com</b>, no account needed. Only the address you look up is sent to them, never your Plex details, and local network addresses are never sent. Results are remembered here so each address is looked up once. Their free service is for personal, non-commercial use, is limited to 45 lookups a minute, and uses plain HTTP.`,
+  dbip: `Uses the free <b>DB-IP Lite</b> database, kept in your data folder. <b>No address ever leaves this server</b>, and there is no limit on lookups. It is updated every month. Data by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP.com</a> (CC BY 4.0). It does not say if an address is a VPN, so that check uses the provider's name as a best guess.`,
+};
+async function refreshIpdb() {
+  const box = $("#ipdbBox"); if (!box) return;
+  const dbip = $("#s_ip_provider").value === "dbip";
+  $("#ipProvNote").innerHTML = ipProvText[dbip ? "dbip" : "ipapi"];
+  box.hidden = !dbip; if (!dbip) return;
+  try {
+    const s = await api("/api/ipdb");
+    const mb = (n) => (n / 1048576).toFixed(0) + " MB";
+    $("#ipdbState").textContent = s.updating ? "Downloading… this takes a minute or two."
+      : s.ready ? `City database from ${s.city.built} (${mb(s.city.size)}). Provider names: ${s.asn ? "from " + s.asn.built : "not downloaded"}.${s.error ? " Last problem: " + s.error : ""}`
+      : `Not downloaded yet. Press the button (about 60 MB download, 125 MB on disk).${s.error ? " Last problem: " + s.error : ""}`;
+    $("#ipdbBtn").disabled = s.updating; $("#ipdbBtn").textContent = s.ready ? "Update database now" : "Download database";
+    if (s.updating) setTimeout(refreshIpdb, 2000);
+  } catch (e) { $("#ipdbState").textContent = e.message; }
+}
+function wireIpSettings() {
+  if (!$("#s_ip_provider")) return;
+  $("#s_ip_provider").onchange = refreshIpdb;
+  $("#ipdbBtn").onclick = async () => { $("#ipdbBtn").disabled = true; try { await api("/api/ipdb/update", { method: "POST", body: "{}" }); } catch (e) { /* shown by refresh */ } refreshIpdb(); };
+  refreshIpdb();
 }
 function leavingValues() {
   return { leaving_enabled: String($("#s_lv_enabled").checked), leaving_name: $("#s_lv_name").value.trim(), leaving_days: $("#s_lv_days").value.trim(), leaving_pin: String($("#s_lv_pin").checked) };
@@ -817,6 +849,7 @@ async function openSettings() {
       <div id="setErr" class="notice err" hidden></div>`;
   $("#setFoot").innerHTML = `<span class="grow"></span><button class="btn" id="setCancel">Cancel</button><button class="btn primary" id="setSave">Save &amp; refresh data</button>`;
   $("#setCancel").onclick = () => dlgSet.close();
+  wireIpSettings();
   $("#tbPreview").onclick = tbPreview; $("#tbPublish").onclick = tbPublish;
   $("#s_tb_scope").addEventListener("change", tbSyncScope); tbSyncScope();
   api("/api/facets").then((f) => {   // suggestions from your own library
@@ -1081,7 +1114,7 @@ async function showIp(ip) {
     const rows = [["Location", esc(place)], ["Postal code", esc(d.zip)], ["Coordinates", coords], ["Map", map], ["Timezone", esc(d.timezone)], ["Provider (ISP)", esc(d.isp)],
       ["Organisation", d.org && d.org !== d.isp ? esc(d.org) : ""], ["Network (ASN)", esc(d.asn)], ["Host name", esc(d.host)], ["Note", esc(flags)]];
     $("#ipBody").innerHTML = '<div class="ipgrid">' + rows.filter((r) => r[1]).map((r) => `<div class="k">${esc(r[0])}</div><div class="v">${r[1]}</div>`).join("") + "</div>";
-    $("#ipNote").textContent = "Approximate: from ip-api.com";
+    $("#ipNote").innerHTML = S.cfg && S.cfg.ip_provider === "dbip" ? 'Approximate. Data by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP.com</a>' : "Approximate: from ip-api.com";
   } catch (e) { $("#ipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
 }
 document.addEventListener("click", (e) => { const b = e.target.closest(".ipbtn"); if (b) showIp(b.dataset.ip); });
@@ -1113,7 +1146,7 @@ async function showUserIps(user) {
       <td data-l="Distance">${g.miles != null ? esc(g.miles.toLocaleString()) + " mi" : ""}</td><td data-l="Plays">${g.plays}</td><td data-l="Last seen">${esc(fmtDate(g.last))}</td><td class="c-first">${esc(fmtDate(g.first))}</td><td class="c-dev">${esc([...g.platforms, ...g.players.filter((x) => !g.platforms.includes(x))].join(", "))}</td></tr>`).join("");
     $("#uipBody").innerHTML = `${notes.join("")}<p class="muted">${d.ips.length} address${d.ips.length === 1 ? "" : "es"}, newest first.${d.home && d.home.place ? ` Usual place: ${esc(d.home.place)}. Distances are from there.` : ""} Click an address for more details and a map.</p>
       <div class="tblwrap"><table class="uip"><thead><tr><th>IP address</th><th>Location</th><th>Distance</th><th>Plays</th><th>Last seen</th><th class="c-first">First seen</th><th class="c-dev">Devices</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    $("#uipNote").textContent = (d.truncated ? `Based on the newest ${d.plays_read.toLocaleString()} of ${d.plays_total.toLocaleString()} plays. ` : `Based on ${d.plays_read.toLocaleString()} plays. `) + "Locations are approximate.";
+    $("#uipNote").innerHTML = esc(d.truncated ? `Based on the newest ${d.plays_read.toLocaleString()} of ${d.plays_total.toLocaleString()} plays. ` : `Based on ${d.plays_read.toLocaleString()} plays. `) + "Locations are approximate." + (d.source === "dbip" ? ' Data by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP.com</a>' : "");
   } catch (e) { $("#uipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
 }
 // One history per user, kept for 5 minutes, shared by the dialog and the warnings on live streams.

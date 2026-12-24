@@ -429,6 +429,20 @@ def ipapi(ip):
                    timezone="Test/Zone", isp="Example ISP", org="Example Org", **{"as": "AS64500 Example"}, reverse="host.example.net", mobile=False, proxy=far, hosting=not far, query=ip)
 
 
+@app.get("/dbip/<name>")
+def dbip_file(name):
+    """The DB-IP Lite download. The city file is only published for LAST month, so the app has to fall back to it."""
+    import datetime
+    import mmdb_fixture
+    d = datetime.date.today().replace(day=1)
+    last = (d - datetime.timedelta(days=1)).strftime("%Y-%m")
+    if name.startswith("dbip-city-lite-") and name.endswith(".mmdb.gz") and last in name:
+        return Response(mmdb_fixture.city_gz(), mimetype="application/gzip")
+    if name.startswith("dbip-asn-lite-") and name.endswith(".mmdb.gz"):
+        return Response(mmdb_fixture.asn_gz(), mimetype="application/gzip")
+    return "not found", 404
+
+
 @app.get("/__ipapi_hits")
 def ipapi_hits():
     return jsonify(IPAPI_HITS)
