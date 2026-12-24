@@ -163,7 +163,7 @@ function rowHtml(i) {
   const last = i.last_viewed_ts
     ? `<span title="${esc(i.last_viewed_by ? "by " + i.last_viewed_by : "")}">${fmtDate(i.last_viewed_ts)}</span> <span class="dim">${ago(i.last_viewed_ts)}</span>`
     : `<span class="dim">Never</span>`;
-  const plays1y = i.plays_1y === null ? `<span class="dim" title="Needs Tautulli">?</span>` : `<span title="${i.plays_total} total">${i.plays_1y}</span>`;
+  const plays1y = i.plays_1y === null ? `<span class="dim" title="Needs Tautulli">?</span>` : `<span title="${Number(i.plays_total).toLocaleString()} total">${i.plays_1y.toLocaleString()}</span>`;
   return `<tr data-id="${esc(i.id)}" class="${sel ? "sel" : ""}${i.protected.length ? " kept" : ""}">
     <td class="cb"><input type="checkbox" class="rowchk" ${sel ? "checked" : ""} ${canSelect(i) ? "" : "disabled"}></td>
     <td class="title-cell"><div class="tc">${plexLink(i, `<img class="poster" loading="lazy" alt="" src="/api/poster/${esc(i.plex_key)}">`, "plink")}<div><div class="t">${plexLink(i, esc(i.title), "plink")} ${i.year ? `<span class="dim">(${i.year})</span>` : ""} <button type="button" class="info" aria-label="Show description" data-key="${esc(i.plex_key)}">i</button></div><div class="sub">${badges}<span>${sub}</span></div>${collBadges ? `<div class="sub">${collBadges}</div>` : ""}</div></div></td>
@@ -1171,7 +1171,7 @@ async function showUserIps(user) {
     else if (d.pending) notes.push(`<p class="muted">${d.pending} more address${d.pending === 1 ? "" : "es"} still to look up. Close this window and open it again in a minute.</p>`);
     const rows = d.ips.map((g) => `<tr><td>${ipHtml(g.ip)}${g.home ? ' <span class="flag">Usual place</span>' : ""}${flagsHtml(g) ? "<div>" + flagsHtml(g) + "</div>" : ""}</td>
       <td class="place" data-l="Location">${esc(g.place)}</td>
-      <td data-l="Distance">${g.miles != null ? esc(g.miles.toLocaleString()) + " mi" : ""}</td><td data-l="Plays">${g.plays}</td><td data-l="Last seen">${esc(fmtDate(g.last))}</td><td class="c-first">${esc(fmtDate(g.first))}</td><td class="c-dev">${esc([...g.platforms, ...g.players.filter((x) => !g.platforms.includes(x))].join(", "))}</td></tr>`).join("");
+      <td data-l="Distance">${g.miles != null ? esc(g.miles.toLocaleString()) + " mi" : ""}</td><td data-l="Plays">${g.plays.toLocaleString()}</td><td data-l="Last seen">${esc(fmtDate(g.last))}</td><td class="c-first">${esc(fmtDate(g.first))}</td><td class="c-dev">${esc([...g.platforms, ...g.players.filter((x) => !g.platforms.includes(x))].join(", "))}</td></tr>`).join("");
     destroyUipMap();
     const located = d.ips.some((g) => g.lat != null && g.lon != null);
     const mapBar = located ? `<div class="mapbar"><button type="button" class="btn small" id="uipMapBtn" aria-expanded="false">Show map</button> <span class="muted" id="uipMapNote">The map pictures come from OpenStreetMap. No address or name is sent to them.</span></div><div id="uipMap" hidden role="img" aria-label="Map of this user's IP addresses"></div>` : "";
@@ -1311,7 +1311,7 @@ async function actPlays(reset) {
     labelCells($("#aTbl"));
     A.start += j.plays.length; A.rows += j.plays.length;
     $("#aCount").textContent = A.rows;
-    $("#aTotal").textContent = `of ${j.total}`;
+    $("#aTotal").textContent = `of ${Number(j.total).toLocaleString()}`;
     $("#aEmpty").hidden = A.rows > 0;
     $("#aMore").hidden = !j.plays.length || A.rows >= j.total;
     actNotice("");
