@@ -422,7 +422,8 @@ def api_plays():
         mt = ""
     try:
         t = Tautulli(cfg)
-        rows, total = t.recent(start, length, a.get("user", "")[:100], mt, a.get("q", "")[:100])
+        who = a.get("user", "")[:100]
+        rows, total = t.recent(start, length, who, mt, a.get("q", "")[:100], user_id=_tautulli_uid(t, who))
         users = sorted({(u.get("friendly_name") or u.get("username") or "") for u in t.users()} - {""}, key=str.lower) if start == 0 else None
     except ApiError as e:
         return jsonify(error=str(e)), 502
@@ -447,6 +448,14 @@ def api_plays():
     return jsonify(plays=out, total=total, users=users)
 
 
+def _tautulli_uid(t, name):
+    """Tautulli user id for a name shown in the UI. Its "user" filter matches the login name, not the display name, so ids are safer."""
+    want = (name or "").casefold()
+    if not want:
+        return ""
+    return next((str(u.get("user_id")) for u in t.users() if want in {str(u.get("friendly_name") or "").casefold(), str(u.get("username") or "").casefold()} and u.get("user_id") not in (None, "")), "")
+
+
 IP_HISTORY_MAX = 10000      # newest plays read per user; keeps one request fast on big Tautulli histories
 
 
@@ -462,8 +471,9 @@ def api_user_ips():
     groups, seen, start, total = {}, 0, 0, 0
     try:
         t = Tautulli(cfg)
+        uid = _tautulli_uid(t, user)
         while seen < IP_HISTORY_MAX:
-            rows, total = t.recent(start, 1000, user)
+            rows, total = t.recent(start, 1000, user, user_id=uid)
             if not rows:
                 break
             for r in rows:
