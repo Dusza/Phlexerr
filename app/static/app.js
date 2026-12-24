@@ -1075,8 +1075,10 @@ async function showIp(ip) {
     if (d.error) { $("#ipBody").innerHTML = `<div class="notice err">${esc(d.error)}</div>`; return; }
     const place = [d.city, d.region, d.country].filter(Boolean).join(", ");
     const flags = [d.proxy && "VPN or proxy", d.hosting && "Data centre / hosting", d.mobile && "Mobile network"].filter(Boolean).join(", ");
-    const coords = d.lat != null && d.lon != null ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(d.lat)}&mlon=${encodeURIComponent(d.lon)}#map=10/${encodeURIComponent(d.lat)}/${encodeURIComponent(d.lon)}" target="_blank" rel="noopener noreferrer">${esc(d.lat)}, ${esc(d.lon)} (open map)</a>` : "";
-    const rows = [["Location", esc(place)], ["Postal code", esc(d.zip)], ["Coordinates", coords], ["Timezone", esc(d.timezone)], ["Provider (ISP)", esc(d.isp)],
+    const hasXY = d.lat != null && d.lon != null;
+    const coords = hasXY ? `${esc(d.lat)}, ${esc(d.lon)}` : "";
+    const map = hasXY ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(d.lat)}&mlon=${encodeURIComponent(d.lon)}#map=10/${encodeURIComponent(d.lat)}/${encodeURIComponent(d.lon)}" target="_blank" rel="noopener noreferrer">Open map ↗</a>` : "";
+    const rows = [["Location", esc(place)], ["Postal code", esc(d.zip)], ["Coordinates", coords], ["Map", map], ["Timezone", esc(d.timezone)], ["Provider (ISP)", esc(d.isp)],
       ["Organisation", d.org && d.org !== d.isp ? esc(d.org) : ""], ["Network (ASN)", esc(d.asn)], ["Host name", esc(d.host)], ["Note", esc(flags)]];
     $("#ipBody").innerHTML = '<div class="ipgrid">' + rows.filter((r) => r[1]).map((r) => `<div class="k">${esc(r[0])}</div><div class="v">${r[1]}</div>`).join("") + "</div>";
     $("#ipNote").textContent = "Approximate: from ip-api.com";
@@ -1093,24 +1095,7 @@ const alertText = (a) => {
   return a.kind === "overlap" ? `Two streams at the same time from different addresses (${where}).`
     : `Played from ${a.miles.toLocaleString()} miles away only ${a.hours} hour${a.hours === 1 ? "" : "s"} after the last play. That is too fast to travel.`;
 };
-const alertHtml = (a) => `<li>${esc(fmtDate(a.at))}: ${esc(alertText(a))} <span class="muted">${esc(a.ip_a)} and ${esc(a.ip_b)}</span></li>`;
-// Small bubble with the full lookup result for one address, so there is no need to open each one.
-function bubbleHtml(i) {
-  const flags = [i.proxy && "VPN or proxy", i.hosting && "Data centre / hosting", i.mobile && "Mobile network"].filter(Boolean).join(", ");
-  const map = i.lat != null && i.lon != null ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(i.lat)}&mlon=${encodeURIComponent(i.lon)}#map=10/${encodeURIComponent(i.lat)}/${encodeURIComponent(i.lon)}" target="_blank" rel="noopener noreferrer">Open map</a>` : "";
-  const rows = [["Location", [i.city, i.region, i.country].filter(Boolean).join(", ")], ["Postal code", i.zip], ["Timezone", i.timezone], ["Provider", i.isp],
-    ["Organisation", i.org && i.org !== i.isp ? i.org : ""], ["Network", i.asn], ["Host name", i.host], ["Note", flags]];
-  return rows.filter((r) => r[1]).map((r) => `<div><span class="k">${esc(r[0])}</span> ${esc(r[1])}</div>`).join("") + (map ? `<div>${map}</div>` : "") + `<div class="muted">Approximate, from ip-api.com</div>`;
-}
-const closeBubbles = () => $("#uipBody").querySelectorAll(".ipbubble").forEach((x) => { x.hidden = true; x.previousElementSibling.setAttribute("aria-expanded", "false"); });
-// The ⓘ opens or closes its bubble. A click or tap anywhere else (inside or outside the bubble, or off the dialog) closes it.
-$("#dlgUserIps").addEventListener("click", (e) => {
-  const b = e.target.closest(".ipi");
-  const bub = b && b.nextElementSibling, open = !!bub && bub.hidden;
-  if (e.target.closest(".ipbubble")) return;           // reading the bubble (or using its map link) keeps it open
-  closeBubbles();
-  if (b) { bub.hidden = !open; b.setAttribute("aria-expanded", String(open)); }
-});
+const alertHtml = (a) => `<li>${esc(fmtDate(a.at))}: ${esc(alertText(a))} <span class="muted">${ipHtml(a.ip_a)} and ${ipHtml(a.ip_b)}</span></li>`;
 async function showUserIps(user) {
   $("#uipTitle").textContent = "IP address history: " + user;
   $("#uipBody").innerHTML = '<p class="muted">Reading play history…</p>'; $("#uipNote").textContent = "";
@@ -1123,10 +1108,10 @@ async function showUserIps(user) {
     if (d.many) notes.push(`<div class="notice err"><b>${d.many.toLocaleString()} different addresses</b> in the last ${d.many_days} days. This can mean the account is shared.</div>`);
     if (!d.lookup) notes.push(`<p class="muted">Turn on IP lookup in Settings to also check distance, country and VPN use.</p>`);
     else if (d.pending) notes.push(`<p class="muted">${d.pending} more address${d.pending === 1 ? "" : "es"} still to look up. Close this window and open it again in a minute.</p>`);
-    const rows = d.ips.map((g) => `<tr><td>${esc(g.ip)}${g.home ? ' <span class="flag">Usual place</span>' : ""}${flagsHtml(g) ? "<div>" + flagsHtml(g) + "</div>" : ""}</td>
-      <td class="place" data-l="Location">${esc(g.place)}${g.info ? ` <button type="button" class="ipi" aria-expanded="false" aria-label="Location details for ${esc(g.ip)}" title="Location details">ⓘ</button><div class="ipbubble" role="note" hidden>${bubbleHtml(g.info)}</div>` : ""}</td>
+    const rows = d.ips.map((g) => `<tr><td>${ipHtml(g.ip)}${g.home ? ' <span class="flag">Usual place</span>' : ""}${flagsHtml(g) ? "<div>" + flagsHtml(g) + "</div>" : ""}</td>
+      <td class="place" data-l="Location">${esc(g.place)}</td>
       <td data-l="Distance">${g.miles != null ? esc(g.miles.toLocaleString()) + " mi" : ""}</td><td data-l="Plays">${g.plays}</td><td data-l="Last seen">${esc(fmtDate(g.last))}</td><td class="c-first">${esc(fmtDate(g.first))}</td><td class="c-dev">${esc([...g.platforms, ...g.players.filter((x) => !g.platforms.includes(x))].join(", "))}</td></tr>`).join("");
-    $("#uipBody").innerHTML = `${notes.join("")}<p class="muted">${d.ips.length} address${d.ips.length === 1 ? "" : "es"}, newest first.${d.home && d.home.place ? ` Usual place: ${esc(d.home.place)}. Distances are from there.` : ""} Tap the ⓘ to see where an address is.</p>
+    $("#uipBody").innerHTML = `${notes.join("")}<p class="muted">${d.ips.length} address${d.ips.length === 1 ? "" : "es"}, newest first.${d.home && d.home.place ? ` Usual place: ${esc(d.home.place)}. Distances are from there.` : ""} Click an address for more details and a map.</p>
       <div class="tblwrap"><table class="uip"><thead><tr><th>IP address</th><th>Location</th><th>Distance</th><th>Plays</th><th>Last seen</th><th class="c-first">First seen</th><th class="c-dev">Devices</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     $("#uipNote").textContent = (d.truncated ? `Based on the newest ${d.plays_read.toLocaleString()} of ${d.plays_total.toLocaleString()} plays. ` : `Based on ${d.plays_read.toLocaleString()} plays. `) + "Locations are approximate.";
   } catch (e) { $("#uipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
@@ -1251,7 +1236,7 @@ async function actPlays(reset) {
     const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     const mins = (sec) => Math.round(sec / 60) + " mins";
     $("#aRows").insertAdjacentHTML("beforeend", j.plays.map((p) => `<tr${p.live ? ' class="live"' : ""}><td>${p.live ? '<span class="liveico" title="Playing now">▶</span> ' : ""}${esc(fmtDate(p.ts))}</td><td>${userBtn(p.user)}</td>
-      <td>${p.wan ? "📍 " : ""}${ipHtml(p.ip)}</td><td>${esc(p.platform)}</td><td>${esc(p.product)}</td><td>${esc(p.player)}</td>
+      <td>${ipHtml(p.ip)}</td><td>${esc(p.platform)}</td><td>${esc(p.product)}</td><td>${esc(p.player)}</td>
       <td>${p.type === "movie" ? "🎞️" : "📺"} ${esc(p.title)}</td><td>${esc(hm(p.ts))}</td><td>${esc(mins(p.paused))}</td><td>${p.stopped ? esc(hm(p.stopped)) : "n/a"}</td><td>${esc(mins(p.duration))}</td>
       <td class="wst"><span class="wcirc" style="--p:${Math.min(100, p.pct)}%" title="${p.pct}% watched"></span></td></tr>`).join(""));
     labelCells($("#aTbl"));
