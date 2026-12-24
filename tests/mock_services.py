@@ -102,7 +102,7 @@ def hist():
         rid += 1
         rows.append({"row_id": rid, "date": ts, "started": ts, "media_type": media_type, "rating_key": rk,
                      "grandparent_rating_key": parent, "percent_complete": pct, "watched_status": watched if watched is not None else (1 if pct >= 85 else 0),
-                     "user": user_, "friendly_name": user_, "title": f"Item {rk}", "full_title": f"Item {rk}",
+                     "user": "bob.plex" if user_ == "bob" else user_, "friendly_name": user_, "user_id": {"alice": 7, "bob": 8, "carol": 9}[user_], "title": f"Item {rk}", "full_title": f"Item {rk}",
                      "grandparent_title": "", "duration": 3600, "player": "Chrome", "platform": "Chrome", "product": "Plex Web", "transcode_decision": "direct play",
                      "stopped": ts + 3600, "paused_counter": 120, "ip_address": "192.168.1.170" if rid % 2 else "8.8.4.4", "location": "lan" if rid % 2 else "wan",
                      "year": 2023, "media_index": 3 if media_type == "episode" else None, "parent_media_index": 1 if media_type == "episode" else None})
@@ -240,11 +240,13 @@ def tautulli():
         return jsonify(response={"result": "success", "message": None, "data": {}})
     if cmd == "get_users":
         return jsonify(response={"result": "success", "message": None, "data": [
-            {"friendly_name": "alice", "user_id": 7, "user_thumb": "https://plex.tv/users/abc/avatar?c=1"}, {"friendly_name": "bob"}, {"friendly_name": "carol"}]})
+            {"friendly_name": "alice", "username": "alice", "user_id": 7, "user_thumb": "https://plex.tv/users/abc/avatar?c=1"}, {"friendly_name": "bob", "username": "bob.plex", "user_id": 8}, {"friendly_name": "carol", "username": "carol", "user_id": 9}]})
     rows = HIST
-    u, mt, q = request.args.get("user"), request.args.get("media_type"), (request.args.get("search") or "").lower()
-    if u:
-        rows = [r for r in rows if r["friendly_name"] == u]
+    u, uid, mt, q = request.args.get("user"), request.args.get("user_id"), request.args.get("media_type"), (request.args.get("search") or "").lower()
+    if uid:
+        rows = [r for r in rows if str(r["user_id"]) == uid]
+    elif u:
+        rows = [r for r in rows if r["user"] == u]          # like real Tautulli: "user" matches the login name, not the display name
     if mt:
         rows = [r for r in rows if r["media_type"] == mt]
     if q:

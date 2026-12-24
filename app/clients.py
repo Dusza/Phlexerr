@@ -204,9 +204,11 @@ class Tautulli(Http):
         r = self.req("GET", "", params={"cmd": "pms_image_proxy", "img": img, "width": width, "height": width if fallback == "user" else int(width * 1.5), "fallback": fallback})
         return r.content, r.headers.get("Content-Type", "")
 
-    def recent(self, start=0, length=25, user="", media_type="", search=""):
+    def recent(self, start=0, length=25, user="", media_type="", search="", user_id=""):
         params = dict(start=start, length=length, order_column="date", order_dir="desc", grouping=0)
-        if user:
+        if user_id:
+            params["user_id"] = user_id          # exact: Tautulli's "user" filter matches the login name, not the display name
+        elif user:
             params["user"] = user
         if media_type:
             params["media_type"] = media_type
