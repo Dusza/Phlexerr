@@ -713,28 +713,49 @@ function browseHtml(cur) {
     <label>Streaming region (two-letter country code)<input type="text" id="s_br_region" maxlength="2" value="${esc(cur.browse_region || "US")}" style="width:70px;text-transform:uppercase"></label>
   </fieldset>`;
 }
-function ipValues() { return { ip_lookup: String($("#s_ip_lookup").checked), ip_provider: $("#s_ip_provider").value }; }
+function ipValues() {
+  return { ip_lookup: String($("#s_ip_lookup").checked), ip_provider: $("#s_ip_provider").value, mm_account: $("#s_mm_account").value.trim(), mm_key: $("#s_mm_key").value.trim(),
+           mm_edition: $("#s_mm_edition").value, mm_refresh_days: $("#s_mm_refresh_days").value.trim(), mm_cap: $("#s_mm_cap").value.trim() };   // a blank key keeps the saved one
+}
 function ipSettingsHtml(cur) {
-  const prov = cur.ip_provider === "dbip" ? "dbip" : "ipapi";
+  const prov = ["dbip", "maxmind"].includes(cur.ip_provider) ? cur.ip_provider : "ipapi";
   return `<fieldset class="svc"><legend>IP lookup <span class="dim">(Activity tab, off by default)</span></legend>
     <label class="check" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="s_ip_lookup" ${cur.ip_lookup === "true" ? "checked" : ""}> Show where an IP address is (city, provider, distance) and warn about unusual addresses</label>
     <label style="grid-column:1/-1">Where the location comes from
-      <select id="s_ip_provider"><option value="ipapi" ${prov === "ipapi" ? "selected" : ""}>ip-api.com (online service)</option><option value="dbip" ${prov === "dbip" ? "selected" : ""}>DB-IP database (kept on this server)</option></select></label>
+      <select id="s_ip_provider"><option value="ipapi" ${prov === "ipapi" ? "selected" : ""}>ip-api.com (online service)</option><option value="dbip" ${prov === "dbip" ? "selected" : ""}>DB-IP database (kept on this server)</option><option value="maxmind" ${prov === "maxmind" ? "selected" : ""}>MaxMind GeoIP (online service, needs an account)</option></select></label>
     <div class="muted" style="grid-column:1/-1" id="ipProvNote"></div>
     <div id="ipdbBox" style="grid-column:1/-1" hidden>
       <div id="ipdbState" class="muted"></div>
       <button type="button" class="btn small" id="ipdbBtn">Download database</button>
     </div>
+    <div id="mmBox" style="grid-column:1/-1" hidden>
+      <div class="svc" style="border:0;padding:0">
+        <label>Account ID<input type="text" id="s_mm_account" value="${esc(cur.mm_account)}" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="for example 1234567"></label>
+        <label>License key<input type="password" id="s_mm_key" value="" placeholder="${cur.mm_key && cur.mm_key.set ? "Saved - leave blank to keep" : "License key"}" autocomplete="new-password"></label>
+        <label>MaxMind service<select id="s_mm_edition"><option value="city" ${cur.mm_edition === "city" ? "selected" : ""}>GeoIP City Plus (paid)</option><option value="insights" ${cur.mm_edition === "insights" ? "selected" : ""}>GeoIP Insights (paid, adds VPN and proxy flags)</option><option value="geolite" ${cur.mm_edition === "geolite" ? "selected" : ""}>GeoLite City (free account, less exact)</option></select></label>
+        <label>Look an address up again after (days)<input type="number" id="s_mm_refresh_days" min="1" max="3650" value="${esc(cur.mm_refresh_days)}"></label>
+        <label>Most lookups each month (0 = no limit)<input type="number" id="s_mm_cap" min="0" max="10000000" value="${esc(cur.mm_cap)}"></label>
+      </div>
+      <div class="testrow"><button type="button" class="btn small" id="mmTest">Test connection</button><span class="tres" id="mmTestRes"></span></div>
+      <div id="mmState" class="muted" style="margin-top:6px"></div>
+      <div style="margin-top:8px"><b>Look up my history once</b>
+        <div class="muted">Counts the addresses in your Tautulli history that MaxMind has not answered yet. Counting is free. Nothing is spent until you press "Look them up".</div>
+        <div class="testrow"><button type="button" class="btn small" id="mmPlan">Count addresses</button> <button type="button" class="btn small primary" id="mmRun" hidden>Look them up</button> <button type="button" class="btn small" id="mmStop" hidden>Stop</button></div>
+        <div id="mmBf" class="muted"></div></div>
+    </div>
   </fieldset>`;
 }
 const ipProvText = {
   ipapi: `Uses the free service <b>ip-api.com</b>, no account needed. Only the address you look up is sent to them, never your Plex details, and local network addresses are never sent. Results are remembered here so each address is looked up once. Their free service is for personal, non-commercial use, is limited to 45 lookups a minute, and uses plain HTTP.`,
+  maxmind: `Uses the <b>MaxMind GeoIP</b> web service, which is the most exact source. Each lookup uses one credit on your MaxMind account. <b>The address you look up is sent to MaxMind</b> with your Account ID and license key. Local network addresses are never sent. Every answer is saved on this server, so an address is paid for once.`,
   dbip: `Uses the free <b>DB-IP Lite</b> database, kept in your data folder. <b>No address ever leaves this server</b>, and there is no limit on lookups. It is updated every month. Data by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP.com</a> (CC BY 4.0). It does not say if an address is a VPN, so that check uses the provider's name as a best guess.`,
 };
 async function refreshIpdb() {
   const box = $("#ipdbBox"); if (!box) return;
-  const dbip = $("#s_ip_provider").value === "dbip";
-  $("#ipProvNote").innerHTML = ipProvText[dbip ? "dbip" : "ipapi"];
+  const sel = $("#s_ip_provider").value, dbip = sel === "dbip";
+  $("#ipProvNote").innerHTML = ipProvText[sel] || ipProvText.ipapi;
+  $("#mmBox").hidden = sel !== "maxmind";
+  if (sel === "maxmind") refreshMm();
   box.hidden = !dbip; if (!dbip) return;
   try {
     const s = await api("/api/ipdb");
@@ -746,8 +767,32 @@ async function refreshIpdb() {
     if (s.updating) setTimeout(refreshIpdb, 2000);
   } catch (e) { $("#ipdbState").textContent = e.message; }
 }
+async function refreshMm() {
+  if (!$("#mmBox") || $("#mmBox").hidden) return;
+  try {
+    const s = await api("/api/ipmm"), b = s.backfill;
+    $("#mmState").textContent = (s.configured ? `This month: ${s.used.toLocaleString()} ${s.cap ? "of " + s.cap.toLocaleString() + " lookups" : "lookups (no limit set)"} used. ${s.stored.toLocaleString()} answers are saved on this server.` : "Enter and save your Account ID and license key to use MaxMind.")
+      + (s.remaining ? ` Credit left on your account: ${Number(s.remaining).toLocaleString()}.` : "") + (s.bad_login ? " MaxMind did not accept the login." : "") + (s.no_funds ? " Your account has no credit left." : "");
+    $("#mmBf").textContent = b.message + (b.phase === "running" ? ` ${b.done.toLocaleString()} of ${b.total.toLocaleString()} done.` : "")
+      + (b.phase === "ready" ? (b.room !== null && b.room < b.total ? ` Your monthly limit leaves room for ${b.room.toLocaleString()} of them.` : "") : "");
+    $("#mmRun").hidden = !(b.phase === "ready" && b.total > 0); $("#mmStop").hidden = !["running", "ready"].includes(b.phase);
+    $("#mmPlan").disabled = ["scanning", "running"].includes(b.phase);
+    if (["scanning", "running"].includes(b.phase)) setTimeout(refreshMm, 1500);
+  } catch (e) { $("#mmState").textContent = e.message; }
+}
+async function mmPost(action) {
+  try { await api("/api/ipmm/backfill", { method: "POST", body: JSON.stringify({ action }) }); } catch (e) { $("#mmBf").textContent = e.message; return; }
+  refreshMm();
+}
 function wireIpSettings() {
   if (!$("#s_ip_provider")) return;
+  $("#mmTest").onclick = async () => {
+    const res = $("#mmTestRes"); res.className = "tres"; res.textContent = "Testing…"; $("#mmTest").disabled = true;
+    try { const v = ipValues(); const r = await api("/api/ipmm/test", { method: "POST", body: JSON.stringify({ values: { mm_account: v.mm_account, mm_key: v.mm_key, mm_edition: v.mm_edition } }) }); res.className = "tres " + (r.ok ? "ok" : "bad"); res.textContent = r.message; }
+    catch (e) { res.className = "tres bad"; res.textContent = e.message; }
+    $("#mmTest").disabled = false; refreshMm();
+  };
+  $("#mmPlan").onclick = () => mmPost("plan"); $("#mmRun").onclick = () => mmPost("run"); $("#mmStop").onclick = () => mmPost("cancel");
   $("#s_ip_provider").onchange = refreshIpdb;
   $("#ipdbBtn").onclick = async () => { $("#ipdbBtn").disabled = true; try { await api("/api/ipdb/update", { method: "POST", body: "{}" }); } catch (e) { /* shown by refresh */ } refreshIpdb(); };
   refreshIpdb();
@@ -1114,7 +1159,7 @@ async function showIp(ip) {
     const rows = [["Location", esc(place)], ["Postal code", esc(d.zip)], ["Coordinates", coords], ["Map", map], ["Timezone", esc(d.timezone)], ["Provider (ISP)", esc(d.isp)],
       ["Organisation", d.org && d.org !== d.isp ? esc(d.org) : ""], ["Network (ASN)", esc(d.asn)], ["Host name", esc(d.host)], ["Note", esc(flags)]];
     $("#ipBody").innerHTML = '<div class="ipgrid">' + rows.filter((r) => r[1]).map((r) => `<div class="k">${esc(r[0])}</div><div class="v">${r[1]}</div>`).join("") + "</div>";
-    $("#ipNote").innerHTML = S.cfg && S.cfg.ip_provider === "dbip" ? 'Approximate. Data by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP.com</a>' : "Approximate: from ip-api.com";
+    $("#ipNote").innerHTML = S.cfg && S.cfg.ip_provider === "dbip" ? 'Approximate. Data by <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP.com</a>' : S.cfg && S.cfg.ip_provider === "maxmind" ? "Approximate: from MaxMind" + (d.stale ? ". This answer is old, and a new lookup failed" : d.cached ? ", saved on this server" : "") : "Approximate: from ip-api.com";
   } catch (e) { $("#ipBody").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
 }
 document.addEventListener("click", (e) => { const b = e.target.closest(".ipbtn"); if (b) showIp(b.dataset.ip); });

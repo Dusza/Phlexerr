@@ -70,11 +70,13 @@ class Config:
         self.config_dir = _s("CONFIG_DIR", "/config")
         self.ipinfo_api = _s("IPINFO_API_URL", "http://ip-api.com").rstrip("/")   # free tier of ip-api.com is plain HTTP
         self.dbip_url = _s("DBIP_DOWNLOAD_URL", "https://download.db-ip.com/free").rstrip("/")   # free DB-IP Lite files (CC BY 4.0)
+        self.mm_api = _s("MAXMIND_API_URL").rstrip("/")   # blank = MaxMind's own hosts (geoip.maxmind.com, geolite.info); set only for tests
+        self.mm_key = _s("MAXMIND_LICENSE_KEY")           # MaxMind license key (the Account ID is saved with the other IP settings)
         self.ipinfo_raw = {}  # optional IP lookup on/off and source (saved from the Settings page)
 
     # Settings that can be edited in the web UI (they override environment variables).
     URL_FIELDS = ("plex_url", "tautulli_url", "radarr_url", "sonarr_url", "seerr_url", "plex_link_base")
-    SECRET_FIELDS = ("plex_token", "tautulli_key", "radarr_key", "sonarr_key", "seerr_key")
+    SECRET_FIELDS = ("plex_token", "tautulli_key", "radarr_key", "sonarr_key", "seerr_key", "mm_key")
 
     def apply(self, d):
         """Apply a dict of UI-editable settings (from settings.json or a form) onto this config."""
@@ -97,7 +99,7 @@ class Config:
         for k in ("leaving_enabled", "leaving_name", "leaving_days", "leaving_pin"):
             if isinstance(d.get(k), str):
                 self.leaving_raw[k] = d[k].strip()
-        for k in ("ip_lookup", "ip_provider"):
+        for k in ("ip_lookup", "ip_provider", "mm_account", "mm_edition", "mm_refresh_days", "mm_cap"):
             if isinstance(d.get(k), str):
                 self.ipinfo_raw[k] = d[k].strip()
         if isinstance(d.get("plex_libraries"), str):

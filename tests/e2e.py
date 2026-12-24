@@ -62,7 +62,7 @@ def start_app(port, dry_run, cfgdir, extra=None):
            "TAUTULLI_URL": MOCK + "/tautulli", "TAUTULLI_API_KEY": "tautullikey",
            "RADARR_URL": MOCK + "/radarr", "RADARR_API_KEY": "radarrkey",
            "SONARR_URL": MOCK + "/sonarr", "SONARR_API_KEY": "sonarrkey",
-           "SEERR_URL": MOCK + "/seerr", "SEERR_API_KEY": "seerrkey", "IMDB_BASE_URL": MOCK + "/imdb", "MDBLIST_BASE_URL": MOCK + "/mdblist", "TMDB_IMAGE_BASE_URL": MOCK + "/img", "IPINFO_API_URL": MOCK + "/ipapi", "DBIP_DOWNLOAD_URL": MOCK + "/dbip",
+           "SEERR_URL": MOCK + "/seerr", "SEERR_API_KEY": "seerrkey", "IMDB_BASE_URL": MOCK + "/imdb", "MDBLIST_BASE_URL": MOCK + "/mdblist", "TMDB_IMAGE_BASE_URL": MOCK + "/img", "IPINFO_API_URL": MOCK + "/ipapi", "DBIP_DOWNLOAD_URL": MOCK + "/dbip", "MAXMIND_API_URL": MOCK + "/maxmind",
            "APP_PASSWORD": PW, "DRY_RUN": "true" if dry_run else "false", "CONFIG_DIR": cfgdir, **(extra or {})}
     p = subprocess.Popen([sys.executable, "-m", "gunicorn", "-w", "1", "--threads", "4", "-b", f"127.0.0.1:{port}", "app.main:app"],
                          cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -106,7 +106,7 @@ try:
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     procs.append(mock)
     wait(MOCK + "/__calls")
-    d1, d2 = tempfile.mkdtemp(), tempfile.mkdtemp()
+    d1, d2 = tempfile.mkdtemp(), tempfile.mkdtemp(); CFG1 = d1
 
     # ---------------------------------------------------------------- auth
     print("Auth")
@@ -1048,6 +1048,86 @@ try:
             check("db-ip.com" in pg.inner_html("#ipNote"), "UI: the address dialog credits DB-IP.com when it is the source")
             pg.keyboard.press("Escape")
             check(s.post(base + "/api/settings", json={"values": {"ip_provider": "ipapi"}}).status_code == 200, "IP source: switching back to ip-api.com works")
+            # ---- MaxMind web service + the local store of answers ----
+            MM = lambda: requests.get(MOCK + "/__mm_hits").json()
+            check(s.post(base + "/api/settings", json={"values": {"mm_account": "abc"}}).status_code == 400 and s.post(base + "/api/settings", json={"values": {"mm_edition": "x"}}).status_code == 400
+                  and s.post(base + "/api/settings", json={"values": {"mm_cap": "-1"}}).status_code == 400 and s.post(base + "/api/settings", json={"values": {"mm_refresh_days": "0"}}).status_code == 400, "MaxMind: bad settings are refused")
+            kr = s.post(base + "/api/settings", json={"values": {"mm_key": "has space"}})
+            check(kr.status_code == 400 and "MaxMind" in kr.json()["error"], "MaxMind: a license key with a space is refused")
+            check(s.get(base + "/api/settings").json()["mm_key"] == {"set": False}, "MaxMind: no key is saved at first")
+            check(s.post(base + "/api/settings", json={"values": {"ip_provider": "maxmind"}}).status_code == 200 and "not set up" in (s.get(base + "/api/ipinfo?ip=8.8.8.8").json().get("error") or ""), "MaxMind: without a login, a lookup says it is not set up (nothing is sent)")
+            bad = s.post(base + "/api/ipmm/test", json={"values": {"mm_account": "424242", "mm_key": "wrong-key"}}).json()
+            check(bad["ok"] is False and "did not accept" in bad["message"] and MM() == [], f"MaxMind: a wrong key is reported ({bad})")
+            check(s.post(base + "/api/settings", json={"values": {"mm_account": "424242", "mm_key": "mm-test-key", "mm_cap": "3", "mm_edition": "city", "mm_refresh_days": "90"}}).status_code == 200, "MaxMind: the login saves")
+            leak = "".join(s.get(base + u).text for u in ("/api/settings", "/api/config", "/api/ipmm"))
+            check("mm-test-key" not in leak and s.get(base + "/api/settings").json()["mm_key"] == {"set": True}, "MaxMind: the license key is never sent back to the browser")
+            tr = s.post(base + "/api/ipmm/test", json={"values": {"mm_key": ""}}).json()
+            check(tr["ok"] and "Mmville" in tr["message"] and "4,321" in tr["message"] and "mm-test-key" not in json.dumps(tr), f"MaxMind: Test connection works with the saved key ({tr})")
+            q = s.get(base + "/api/ipinfo?ip=8.8.8.8").json()
+            check(q["city"] == "Mmville" and q["source"] == "maxmind" and q["cached"] is True and MM() == ["8.8.8.8"], f"MaxMind: the test answer was saved, so the same address costs nothing ({q})")
+            q = s.get(base + "/api/ipinfo?ip=1.1.1.1").json()
+            check(q["city"] == "Mmville" and q["lat"] == -33.9 and q["asn"] == "AS64511 Mm Networks" and q["isp"] == "Mm ISP" and q["country"] == "Mmland" and not q.get("cached"), f"MaxMind: a lookup gives place, coordinates and provider ({q})")
+            check(s.get(base + "/api/ipinfo?ip=1.1.1.1").json().get("cached") is True and MM() == ["8.8.8.8", "1.1.1.1"], "MaxMind: the second lookup of an address is served from the local store")
+            dd = s.get(base + "/api/user-ips", params={"user": "dave"}).json()
+            check(dd["source"] == "maxmind" and dd["pending"] == 0 and MM() == ["8.8.8.8", "1.1.1.1"] and any(g["place"] == "Testville, Test Region, Testland" for g in dd["ips"]),
+                  "MaxMind: addresses that ip-api.com already answered are shown from the store, with no new paid lookups")
+            check(s.get(base + "/api/ipinfo?ip=4.4.4.4").json()["city"] == "Mmville" and s.get(base + "/api/ipmm").json()["used"] == 3, "MaxMind: a new address is looked up and counted")
+            capped = s.get(base + "/api/ipinfo?ip=5.5.5.5").json()
+            check("monthly" in capped["error"] and len(MM()) == 3, "MaxMind: at the monthly limit no more lookups are sent")
+            st = s.get(base + "/api/ipmm").json()
+            check(st["used"] == 3 and st["cap"] == 3 and st["stored"] == 3 and st["configured"] and st["remaining"] == "4321" and "mm-test-key" not in json.dumps(st), f"MaxMind: the status shows use, limit and stored answers ({st})")
+            check(s.post(base + "/api/settings", json={"values": {"mm_cap": "0"}}).status_code == 200, "MaxMind: the limit can be removed")
+            nf = s.get(base + "/api/ipinfo?ip=9.9.9.9").json(); s.get(base + "/api/ipinfo?ip=9.9.9.9")
+            check("no data" in nf["error"] and MM().count("9.9.9.9") == 1, "MaxMind: an address MaxMind does not know is asked once only")
+            nc = s.get(base + "/api/ipinfo?ip=11.11.11.11").json(); n_hits = len(MM())
+            nc2 = s.get(base + "/api/ipinfo?ip=12.12.12.12").json()
+            check("no credit" in nc["error"] and "no credit" in nc2["error"] and len(MM()) == n_hits, "MaxMind: when the account has no credit, lookups stop and nothing more is sent")
+            check(s.post(base + "/api/ipmm/test", json={"values": {}}).json()["ok"] is True and s.get(base + "/api/ipinfo?ip=12.12.12.12").json().get("city") == "Mmville", "MaxMind: Test connection starts lookups again")
+            hits_plan = len(MM())
+            pl = s.post(base + "/api/ipmm/backfill", json={"action": "plan"}).json(); check(pl["started"] is True, "MaxMind backfill: counting starts")
+            for _ in range(60):
+                bf = s.get(base + "/api/ipmm").json()["backfill"]
+                if bf["phase"] not in ("scanning",):
+                    break
+                time.sleep(0.25)
+            check(bf["phase"] == "ready" and bf["total"] >= 1 and len(MM()) == hits_plan, f"MaxMind backfill: counting finds addresses and spends nothing ({bf})")
+            total = bf["total"]
+            check(s.post(base + "/api/ipmm/backfill", json={"action": "run"}).json()["started"] is True, "MaxMind backfill: the lookups start only when asked")
+            for _ in range(120):
+                bf = s.get(base + "/api/ipmm").json()["backfill"]
+                if bf["phase"] != "running":
+                    break
+                time.sleep(0.25)
+            check(bf["phase"] == "done" and bf["done"] == total and bf["failed"] == 0 and len(MM()) == hits_plan + total, f"MaxMind backfill: every counted address was looked up once ({bf})")
+            s.post(base + "/api/ipmm/backfill", json={"action": "plan"})
+            for _ in range(60):
+                bf = s.get(base + "/api/ipmm").json()["backfill"]
+                if bf["phase"] != "scanning":
+                    break
+                time.sleep(0.25)
+            check(bf["total"] == 0, f"MaxMind backfill: a second count finds nothing left ({bf})")
+            s.post(base + "/api/ipmm/backfill", json={"action": "cancel"})
+            check(s.post(base + "/api/ipmm/backfill", json={"action": "bogus"}).status_code == 400 and requests.post(base + "/api/ipmm/backfill", json={"action": "plan"}, headers={"X-Requested-With": "phlexerr"}).status_code == 401, "MaxMind backfill: bad actions and logged-out calls are refused")
+            check((os.stat(os.path.join(CFG1, "ipcache.db")).st_mode & 0o777) == 0o600, "the local store of IP answers is private (mode 600)")
+            sys.path.insert(0, ROOT)
+            from types import SimpleNamespace
+            from app import ipstore, maxmind as mmmod
+            tcfg = SimpleNamespace(config_dir=tempfile.mkdtemp())
+            check(ipstore.import_old_json(tcfg, {"20.20.20.20": {"at": 1000, "d": {"city": "Old"}}, "bad": 1}) == 1 and ipstore.get(tcfg, "20.20.20.20", "ipapi") == ({"city": "Old"}, 1000) and ipstore.import_old_json(tcfg, {"30.30.30.30": {"at": 1, "d": {}}}) == 0,
+                  "the old ipinfo.json answers are copied into the store once")
+            ins = mmmod.parse("1.2.3.4", {"traits": {"autonomous_system_number": 7, "autonomous_system_organization": "Net", "user_type": "hosting"}, "anonymous": {"is_anonymous_vpn": True}, "country": {"iso_code": "US", "names": {"en": "United States"}}})
+            check(ins["proxy"] is True and ins["hosting"] is True and ins["asn"] == "AS7 Net" and ins["country"] == "United States" and ins["lat"] is None, "MaxMind: Insights flags (VPN, hosting) are read, and missing fields do not break it")
+            pg.goto(base + "/"); pg.click("#btnSettings"); pg.wait_for_selector("#dlgSettings[open] #s_ip_provider")
+            check(pg.input_value("#s_ip_provider") == "maxmind" and pg.is_visible("#mmBox") and pg.input_value("#s_mm_account") == "424242" and "Saved" in pg.get_attribute("#s_mm_key", "placeholder") and pg.input_value("#s_mm_key") == "",
+                  "UI: Settings shows the MaxMind login (the key stays hidden)")
+            pg.wait_for_selector("#mmState:has-text('answers are saved')")
+            pg.click("#mmTest"); pg.wait_for_selector("#mmTestRes:has-text('It works'), #mmTestRes.bad")
+            check("It works" in pg.inner_text("#mmTestRes"), "UI: Test connection reports success (got: " + pg.inner_text("#mmTestRes") + ")")
+            pg.click("#mmPlan"); pg.wait_for_selector("#mmBf:has-text('Read')")
+            pg.screenshot(path=os.path.join(shots, "ui_mm_settings.png"))
+            pg.select_option("#s_ip_provider", "dbip"); check(pg.is_hidden("#mmBox"), "UI: choosing another source hides the MaxMind box")
+            pg.click("#setCancel")
+            check(s.post(base + "/api/settings", json={"values": {"ip_provider": "ipapi"}}).status_code == 200, "MaxMind: switching back to ip-api.com works")
             check(requests.get(base + "/api/ipinfo?ip=8.8.8.8").status_code == 401, "IP lookup requires login")
             ip1 = s.get(base + "/api/ipinfo?ip=8.8.8.8").json()
             check(ip1.get("city") == "Testville" and ip1.get("isp") == "Example ISP" and ip1.get("timezone") == "Test/Zone" and ip1.get("host") == "host.example.net" and ip1.get("hosting") is True, "IP lookup returns city, ISP, timezone and host")
