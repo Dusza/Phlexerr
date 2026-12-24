@@ -97,14 +97,14 @@ def hist():
     rows = []
     rid = 0
 
-    def add(media_type, rk, parent, ts, pct, user_, watched=None):
+    def add(media_type, rk, parent, ts, pct, user_, watched=None, ip=None, dur=3600):
         nonlocal rid
         rid += 1
         rows.append({"row_id": rid, "date": ts, "started": ts, "media_type": media_type, "rating_key": rk,
                      "grandparent_rating_key": parent, "percent_complete": pct, "watched_status": watched if watched is not None else (1 if pct >= 85 else 0),
-                     "user": "bob.plex" if user_ == "bob" else user_, "friendly_name": user_, "user_id": {"alice": 7, "bob": 8, "carol": 9}[user_], "title": f"Item {rk}", "full_title": f"Item {rk}",
-                     "grandparent_title": "", "duration": 3600, "player": "Chrome", "platform": "Chrome", "product": "Plex Web", "transcode_decision": "direct play",
-                     "stopped": ts + 3600, "paused_counter": 120, "ip_address": "192.168.1.170" if rid % 2 else "8.8.4.4", "location": "lan" if rid % 2 else "wan",
+                     "user": "bob.plex" if user_ == "bob" else user_, "friendly_name": user_, "user_id": {"alice": 7, "bob": 8, "carol": 9, "dave": 10}[user_], "title": f"Item {rk}", "full_title": f"Item {rk}",
+                     "grandparent_title": "", "duration": dur, "player": "Chrome", "platform": "Chrome", "product": "Plex Web", "transcode_decision": "direct play",
+                     "stopped": ts + dur, "paused_counter": 120, "ip_address": ip or ("192.168.1.170" if rid % 2 else "8.8.4.4"), "location": ("wan" if ip else "lan") if ip else ("lan" if rid % 2 else "wan"),
                      "year": 2023, "media_index": 3 if media_type == "episode" else None, "parent_media_index": 1 if media_type == "episode" else None})
     # Popular Recent Movie (102): 2 plays within year, 1 older
     add("movie", 102, "", NOW - 20 * D, 100, "bob")
@@ -119,6 +119,15 @@ def hist():
     # Current Show (202): 8 distinct eps in the last month
     for e in range(8):
         add("episode", 2020 + e, 202, NOW - (3 + e) * D, 96, "bob")
+    # dave: odd IP behaviour for the IP-warning checks (items outside the library, so no other test is affected)
+    for n in range(5):
+        add("episode", 9990 + n, 8889, NOW - (40 - 2 * n) * D, 100, "dave", ip="8.8.4.4")            # usual place
+    for n, ip_ in enumerate(("4.4.4.4", "5.5.5.5", "6.6.6.6", "7.7.7.7")):
+        add("episode", 9980 + n, 8889, NOW - (20 - n) * D, 100, "dave", ip=ip_)                       # many addresses
+    add("episode", 9970, 8889, NOW - 2 * D - 3 * 3600, 100, "dave", ip="8.8.4.4")                     # ends 2 h before the next play
+    add("episode", 9971, 8889, NOW - 2 * D, 100, "dave", ip="1.1.1.1")                                # far away, new, VPN: travel too fast
+    add("episode", 9972, 8889, NOW - 1 * D, 100, "dave", ip="8.8.4.4")
+    add("episode", 9973, 8889, NOW - 1 * D + 1800, 100, "dave", ip="1.1.1.1")                         # two places at once
     # something not in Plex library (should be ignored)
     add("episode", 9999, 8888, NOW - 5 * D, 100, "bob")
     return rows
@@ -240,7 +249,7 @@ def tautulli():
         return jsonify(response={"result": "success", "message": None, "data": {}})
     if cmd == "get_users":
         return jsonify(response={"result": "success", "message": None, "data": [
-            {"friendly_name": "alice", "username": "alice", "user_id": 7, "user_thumb": "https://plex.tv/users/abc/avatar?c=1"}, {"friendly_name": "bob", "username": "bob.plex", "user_id": 8}, {"friendly_name": "carol", "username": "carol", "user_id": 9}]})
+            {"friendly_name": "alice", "username": "alice", "user_id": 7, "user_thumb": "https://plex.tv/users/abc/avatar?c=1"}, {"friendly_name": "bob", "username": "bob.plex", "user_id": 8}, {"friendly_name": "carol", "username": "carol", "user_id": 9}, {"friendly_name": "dave", "username": "dave", "user_id": 10}]})
     rows = HIST
     u, uid, mt, q = request.args.get("user"), request.args.get("user_id"), request.args.get("media_type"), (request.args.get("search") or "").lower()
     if uid:
@@ -414,8 +423,10 @@ def ipapi(ip):
     IPAPI_HITS.append(ip)
     if ip == "9.9.9.9":
         return jsonify(status="fail", message="reserved range", query=ip)
-    return jsonify(status="success", country="Testland", countryCode="TL", regionName="Test Region", city="Testville", zip="12345", lat=12.5, lon=-45.25,
-                   timezone="Test/Zone", isp="Example ISP", org="Example Org", **{"as": "AS64500 Example"}, reverse="host.example.net", mobile=False, proxy=False, hosting=True, query=ip)
+    far = ip == "1.1.1.1"       # a second place, thousands of miles from the default one
+    return jsonify(status="success", country="Farland" if far else "Testland", countryCode="FL" if far else "TL", regionName="Test Region", city="Farville" if far else "Testville", zip="12345",
+                   lat=51.5 if far else 12.5, lon=-0.12 if far else -45.25,
+                   timezone="Test/Zone", isp="Example ISP", org="Example Org", **{"as": "AS64500 Example"}, reverse="host.example.net", mobile=False, proxy=far, hosting=not far, query=ip)
 
 
 @app.get("/__ipapi_hits")

@@ -14,7 +14,7 @@ from datetime import timedelta
 from flask import Flask, Response, jsonify, redirect, render_template_string, request, send_from_directory, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import browse, clients, collector, deleter, extlists, ipinfo, leaving, rows, rules, store, throwback
+from . import browse, clients, collector, deleter, extlists, ipinfo, ipwatch, leaving, rows, rules, store, throwback
 from .clients import ApiError, Plex, Tautulli
 from .config import Config
 
@@ -457,18 +457,28 @@ def _tautulli_uid(t, name):
 
 
 IP_HISTORY_MAX = 10000      # newest plays read per user; keeps one request fast on big Tautulli histories
+IP_LOOKUPS_PER_CALL = 15    # new ip-api.com lookups per request (the free limit is 45 a minute)
+_uip_cache, _uip_lock = {}, threading.Lock()
+UIP_TTL = 300
 
 
 @app.get("/api/user-ips")
 def api_user_ips():
-    """Every IP address one user has played from (Tautulli get_history), newest first, with play counts."""
+    """Every IP address one user has played from (Tautulli get_history), newest first, with play counts,
+    and warnings about unusual ones (see ipwatch.py)."""
     bad = _need_tautulli()
     if bad:
         return bad
     user = (request.args.get("user") or "").strip()[:100]
     if not user:
         return jsonify(error="No user given."), 400
-    groups, seen, start, total = {}, 0, 0, 0
+    lookup_on = ipinfo.enabled(cfg.ipinfo_raw)
+    ck = (user.casefold(), lookup_on)
+    with _uip_lock:
+        hit = _uip_cache.get(ck)
+    if hit and time.time() - hit[0] < UIP_TTL:
+        return _nocache(jsonify(hit[1]))
+    plays, seen, start, total = [], 0, 0, 0
     try:
         t = Tautulli(cfg)
         uid = _tautulli_uid(t, user)
@@ -478,27 +488,39 @@ def api_user_ips():
                 break
             for r in rows:
                 ip = str(r.get("ip_address") or "").strip()
-                if not ip:
-                    continue
-                ts = int(_num(r.get("started") or r.get("date")))
-                g = groups.setdefault(ip, dict(ip=ip, plays=0, first=ts, last=ts, wan=False, platforms=set(), players=set()))
-                g["plays"] += 1
-                g["first"], g["last"] = min(g["first"] or ts, ts) if ts else g["first"], max(g["last"], ts)
-                g["wan"] = g["wan"] or str(r.get("location") or "").lower() == "wan"
-                if r.get("platform"):
-                    g["platforms"].add(str(r["platform"]))
-                if r.get("player"):
-                    g["players"].add(str(r["player"]))
+                if ip:
+                    plays.append(dict(ip=ip, ts=int(_num(r.get("started") or r.get("date"))), stopped=int(_num(r.get("stopped"))),
+                                      wan=str(r.get("location") or "").lower() == "wan", platform=str(r.get("platform") or ""), player=str(r.get("player") or "")))
             seen += len(rows)
             start += len(rows)
             if start >= total:
                 break
     except ApiError as e:
         return jsonify(error=str(e)), 502
-    out = sorted(groups.values(), key=lambda g: g["last"], reverse=True)
-    for g in out:
-        g["platforms"], g["players"] = sorted(g["platforms"]), sorted(g["players"])
-    return _nocache(jsonify(user=user, ips=out, plays_read=seen, plays_total=total, truncated=seen < total))
+    geo, pending = {}, 0
+    if lookup_on:
+        last = {}
+        for p in plays:
+            if ipinfo.classify(p["ip"])[1] is None:
+                last[p["ip"]] = max(last.get(p["ip"], 0), p["ts"])
+        pub = sorted(last, key=lambda ip: -last[ip])
+        geo = ipinfo.peek_many(cfg, pub)
+        todo = [ip for ip in pub if ip not in geo]
+        done = 0
+        for ip in todo[:IP_LOOKUPS_PER_CALL]:
+            d = ipinfo.lookup(cfg, ip)
+            if "limit" in str(d.get("error")):
+                break                                   # rate limited: the rest wait for the next open
+            done += 1
+            if d.get("lat") is not None:
+                geo[ip] = d
+        pending = len(todo) - done                      # addresses not tried yet (an address that failed is not retried each time)
+    res = ipwatch.analyze(plays, geo, int(time.time()))
+    body = dict(user=user, lookup=lookup_on, pending=pending, plays_read=seen, plays_total=total, truncated=seen < total, **res)
+    if not pending:
+        with _uip_lock:
+            _uip_cache[ck] = (time.time(), body)
+    return _nocache(jsonify(body))
 
 
 _icache = {"sig": None, "body": None}

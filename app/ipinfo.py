@@ -41,6 +41,17 @@ def classify(ip):
     return str(a), None
 
 
+def peek_many(cfg, ips):
+    """{ip: remembered result} for the addresses already looked up. Never calls ip-api.com."""
+    cache, out = store.read_json(cfg, CACHE_FILE, {}), {}
+    for ip in ips:
+        clean, why = classify(ip)
+        hit = None if why else cache.get(clean)
+        if hit and time.time() - hit.get("at", 0) < TTL:
+            out[ip] = hit["d"]
+    return out
+
+
 def lookup(cfg, ip):
     """Return a dict for the UI: {"private": True} for LAN addresses, {"error": "..."} on failure, else the details."""
     clean, why = classify(ip)

@@ -576,6 +576,30 @@ dialog.wide { width: min(1020px, calc(100vw - 24px)); }
 .userbtn { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .userbtn:hover, .userbtn:focus-visible { color: var(--accent, #e5a00d); text-decoration: underline; }
 #dlgUserIps .tblwrap { overflow: auto; }
-table.uip { width: 100%; border-collapse: collapse; }
+table.uip { width: 100%; min-width: 0; border-collapse: collapse; }
 table.uip th, table.uip td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 table.uip td:last-child { white-space: normal; }
+.flag { display: inline-block; margin: 3px 4px 0 0; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: .82em; color: var(--muted); white-space: nowrap; }
+.flag.info { color: var(--text); }
+.flag.warn { border-color: #d98e04; color: #d98e04; font-weight: 600; }
+.ipwarn { margin: 6px 2px 0; font-size: .9em; color: #d98e04; }
+.ipwarn[hidden] { display: none; }
+#dlgUserIps .notice ul { margin: 6px 0 0; padding-left: 1.2em; }
+.ipi { background: none; border: 0; padding: 0 4px; margin-left: 2px; font: inherit; color: var(--accent, #e5a00d); cursor: pointer; min-width: 28px; min-height: 28px; }
+.ipi[aria-expanded="true"] { color: var(--text); }
+.ipbubble { position: relative; margin: 6px 0 2px; padding: 8px 10px; max-width: 320px; white-space: normal; font-size: .88em; line-height: 1.4; background: var(--panel); border: 1px solid var(--accent, #e5a00d); border-radius: 10px; }
+.ipbubble[hidden] { display: none; }
+.ipbubble::before { content: ""; position: absolute; top: -6px; left: 16px; width: 10px; height: 10px; background: var(--panel); border-left: 1px solid var(--accent, #e5a00d); border-top: 1px solid var(--accent, #e5a00d); transform: rotate(45deg); }
+.ipbubble .k { color: var(--muted); }
+@media (max-width: 700px) {
+  /* phone: one card per address instead of a wide table */
+  table.uip, table.uip tbody, table.uip tr, table.uip td { display: block; }
+  table.uip thead, table.uip .c-first, table.uip .c-dev { display: none; }
+  table.uip tr { padding: 8px 2px; border-bottom: 1px solid var(--line); }
+  table.uip td { padding: 2px 0; border: 0; white-space: normal; }
+  table.uip td[data-l]:not(:empty)::before { content: attr(data-l) ": "; color: var(--muted); }
+  table.uip td[data-l="Distance"]:empty, table.uip td.place:empty { display: none; }
+  .flag { white-space: normal; }
+  .ipbubble { max-width: none; }
+}
+table.uip td:first-child { white-space: normal; max-width: 300px; }
