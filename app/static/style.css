@@ -608,3 +608,6 @@ table.uip td:first-child { white-space: normal; max-width: 300px; }
 #uipMap[hidden] { display: none; }
 #uipMap .leaflet-popup-content { color: #222; }
 @media (max-width: 700px) { #uipMap { height: 260px; } }
+
+.srcnote { font-size: 11px; margin-top: 2px; }
+.srcline { margin: 10px 0 6px; }

@@ -157,3 +157,13 @@ def import_old_json(cfg, old):
     finally:
         con.close()
     return n
+
+
+def stamp(cfg):
+    """Changes whenever an answer is added or replaced (used to drop cached history pages)."""
+    con = _connect(cfg)
+    try:
+        r = con.execute("SELECT COUNT(*), COALESCE(MAX(at), 0) FROM ips").fetchone()
+    finally:
+        con.close()
+    return (int(r[0]), int(r[1]))

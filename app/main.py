@@ -210,7 +210,7 @@ def api_ipinfo():
     """Details for one address (Activity tab). Only works once switched on in Settings; LAN addresses are never sent out."""
     if not ipinfo.enabled(cfg.ipinfo_raw):
         return jsonify(error="IP lookup is off. Turn it on in Settings."), 403
-    res = ipinfo.lookup(cfg, request.args.get("ip", ""))
+    res = ipinfo.lookup(cfg, request.args.get("ip", ""), force=request.args.get("refresh") == "1")
     return jsonify(res), (400 if res.get("error") and "doesn't look" in res["error"] else 200)
 
 
@@ -531,7 +531,7 @@ def api_user_ips():
     if not user:
         return jsonify(error="No user given."), 400
     lookup_on = ipinfo.enabled(cfg.ipinfo_raw)
-    ck = (user.casefold(), lookup_on, ipinfo.provider(cfg.ipinfo_raw))
+    ck = (user.casefold(), lookup_on, ipinfo.provider(cfg.ipinfo_raw), ipstore.stamp(cfg))   # a new or replaced answer drops the kept page
     with _uip_lock:
         hit = _uip_cache.get(ck)
     if hit and time.time() - hit[0] < UIP_TTL:
@@ -576,7 +576,10 @@ def api_user_ips():
     res = ipwatch.analyze(plays, geo, int(time.time()))
     body = dict(user=user, lookup=lookup_on, source=ipinfo.provider(cfg.ipinfo_raw), pending=pending, plays_read=seen, plays_total=total, truncated=seen < total, **res)
     if not pending:
+        ck = ck[:3] + (ipstore.stamp(cfg),)
         with _uip_lock:
+            if len(_uip_cache) > 200:
+                _uip_cache.clear()
             _uip_cache[ck] = (time.time(), body)
     return _nocache(jsonify(body))
 

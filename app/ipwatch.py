@@ -72,6 +72,7 @@ def analyze(plays, geo, now):
         if info:
             g["place"], g["country"] = _place(info), info.get("country") or ""
             g["lat"], g["lon"] = info.get("lat"), info.get("lon")
+            g["source"] = info.get("source") or ""
             if home_info and not g["home"]:
                 g["miles"] = miles(home_info, info)
                 if g["miles"] is not None:
