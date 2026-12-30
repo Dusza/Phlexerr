@@ -925,6 +925,7 @@ async function saveSettings() {
     S.cfg.services = r.services;
     S.cfg = await api("/api/config");               // picks up a changed Plex link base
     applyServices();
+    bgActPoll();
     dlgSet.close();
     $("#notices").innerHTML = "";
     startRefresh();
@@ -1293,6 +1294,44 @@ function actTick() {
     if (clk) clk.textContent = `${fmtClock(el_s)} / ${fmtClock(x.length)}`;
   });
 }
+// ---------- map of the live streams (Activity tab) ----------
+// Shown only while at least one stream has a known place. Needs IP lookup on (Settings). Tiles come from OpenStreetMap.
+const actMap = { map: null, layer: null, sig: "", fit: "" };
+async function updateActMap(sessions) {
+  const wrap = $("#aMapWrap"), pts = sessions.filter((x) => x.lat != null && x.lon != null);
+  if (!pts.length) { wrap.hidden = true; if (actMap.map) { actMap.map.remove(); actMap.map = actMap.layer = null; actMap.sig = actMap.fit = ""; } return; }
+  wrap.hidden = false;
+  const local = sessions.filter((x) => !x.lat && isPrivIp(x.ip)).length, unknown = sessions.length - pts.length - local;
+  $("#aMapNote").textContent = `${pts.length} stream${pts.length === 1 ? "" : "s"} on the map.` + (local ? ` ${local} on your local network.` : "") + (unknown > 0 ? ` ${unknown} with no known place.` : "")
+    + " Places are approximate. The map pictures come from OpenStreetMap. No address or name is sent to them.";
+  try { await loadLeaflet(); } catch (e) { wrap.hidden = true; return; }
+  const box = $("#aMap");
+  if (!actMap.map) {
+    actMap.map = L.map(box, { scrollWheelZoom: false }).setView([pts[0].lat, pts[0].lon], 4);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, referrerPolicy: "origin", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' }).addTo(actMap.map);
+    actMap.layer = L.layerGroup().addTo(actMap.map);
+  }
+  const map = actMap.map;
+  map.invalidateSize();
+  const sig = JSON.stringify(pts.map((x) => [x.key, x.lat, x.lon, x.state, x.title]));
+  if (sig === actMap.sig) return;                                  // nothing changed: leave the map (and any open popup) alone
+  actMap.sig = sig; actMap.layer.clearLayers();
+  const by = new Map();
+  for (const x of pts) { const k = x.lat + "," + x.lon; (by.get(k) || by.set(k, []).get(k)).push(x); }
+  for (const g of by.values()) {
+    const paused = g.every((x) => x.state === "paused"), names = [...new Set(g.map((x) => x.user))].join(", ");
+    L.circleMarker([g[0].lat, g[0].lon], { radius: 8 + 3 * Math.min(3, g.length - 1), color: "#fff", weight: 2, fillColor: paused ? "#e5a00d" : "#3b82f6", fillOpacity: 0.9 })
+      .addTo(actMap.layer).bindTooltip(esc(names), { permanent: true, direction: "top", offset: [0, -8], className: "maptip" })
+      .bindPopup(g.map((x) => `<b>${esc(x.user)}</b> ${x.state === "paused" ? "(paused)" : ""}<br>${esc(x.title)}${x.se ? " " + esc(x.se) : ""}`).join("<hr>") + `<br><span style="color:#555">${esc(g[0].place || "")}</span>`);
+  }
+  const fitKey = [...by.keys()].sort().join("|");
+  if (fitKey !== actMap.fit) {                                      // move the view only when the places change, so a pan or zoom stays
+    actMap.fit = fitKey;
+    const ll = [...by.values()].map((g) => [g[0].lat, g[0].lon]);
+    const fit = () => { map.invalidateSize(); if (ll.length > 1) map.fitBounds(L.latLngBounds(ll).pad(0.4), { maxZoom: 9 }); else map.setView(ll[0], 8); };
+    fit(); setTimeout(() => { if (actMap.map === map) fit(); }, 120);
+  }
+}
 function actBadge(n) {
   const b = $("#actBadge");
   b.hidden = !n; b.textContent = n || "";
@@ -1302,11 +1341,11 @@ function actBadge(n) {
 // Keep the bubble current on every tab (the Activity tab polls faster itself while it is open).
 const bgAct = { timer: null };
 async function bgActPoll() {
-  if (document.hidden || A.timer || !S.cfg?.services?.tautulli) return;
+  if (document.hidden || A.timer || (S.cfg?.services && !S.cfg.services.tautulli)) return;   // before the settings load we still ask: the server says if Tautulli is missing
   try { actBadge((await api("/api/activity")).sessions.length); }
-  catch (e) { if (/isn't configured/.test(e.message)) { clearInterval(bgAct.timer); actBadge(0); } }
+  catch (e) { if (/isn't configured/.test(e.message)) actBadge(0); }
 }
-bgAct.timer = setInterval(bgActPoll, 15000);
+bgAct.timer = setInterval(bgActPoll, 10000);
 bgActPoll();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) bgActPoll(); });
 async function actNow() {
@@ -1319,6 +1358,7 @@ async function actNow() {
     if (sig !== A.sig) { A.sig = sig; $("#aNow").innerHTML = j.sessions.map(nowCard).join(""); fillStreamWarnings(); }
     else document.querySelectorAll("#aNow .nowends .ends").forEach((el, i) => { const t = j.sessions[i]; el.textContent = t && t.ends_ts ? `Ends at: ${new Date(t.ends_ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""; });
     $("#aNowEmpty").hidden = j.sessions.length > 0;
+    updateActMap(j.sessions);
     const m = j.summary || {}, parts = [m.direct && `${m.direct} direct play`, m.stream_copy && `${m.stream_copy} direct stream`, m.transcode && `${m.transcode} transcode`].filter(Boolean);
     $("#aNowMeta").textContent = j.sessions.length ? `Sessions: ${j.sessions.length} stream${j.sessions.length > 1 ? "s" : ""}${parts.length ? " (" + parts.join(", ") + ")" : ""} | Bandwidth: ${m.bandwidth} Mbps (LAN: ${m.lan} Mbps)` : "";
     actTick();
@@ -1703,6 +1743,7 @@ function applyServices() {
   try {
     S.cfg = await api("/api/config");
     applyServices();
+    bgActPoll();                                      // show the Activity bubble now, not after the next timer tick
     const chip = $("#modeChip");
     chip.textContent = S.cfg.dry_run ? "DRY RUN - nothing will be deleted" : "";
     chip.className = "chip dry";
