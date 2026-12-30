@@ -369,6 +369,29 @@ def _decision(d, detail=""):
     return f"{d} ({detail})" if d and detail else d
 
 
+STREAM_LOOKUPS_PER_CALL = 4
+
+
+def _stream_geo(ips):
+    """{ip: answer with lat/lon} for the public addresses of live streams. Uses saved answers first, and looks up a few new ones.
+    Returns {} when IP lookup is off (nothing is then sent to any lookup service)."""
+    if not ipinfo.enabled(cfg.ipinfo_raw):
+        return {}
+    pub = sorted({ip for ip in ips if ip and not ipinfo.classify(ip)[1]})
+    geo = {ip: d for ip, d in ipinfo.peek_many(cfg, pub).items() if d.get("lat") is not None}
+    done = 0
+    for ip in pub:
+        if ip in geo or done >= STREAM_LOOKUPS_PER_CALL:
+            continue
+        done += 1
+        d = ipinfo.lookup(cfg, ip)
+        if d.get("lat") is not None:
+            geo[ip] = d
+        elif d.get("stop") or "limit" in str(d.get("error")):
+            break
+    return geo
+
+
 @app.get("/api/activity")
 def api_activity():
     """Streams playing right now (Tautulli get_activity), shaped for the Activity cards."""
@@ -414,6 +437,11 @@ def api_activity():
             poster=str(x.get("thumb") if x.get("media_type") == "movie" else (x.get("grandparent_thumb") or x.get("thumb")) or ""),
             avatar=str(x.get("user_thumb") or thumbs.get(str(x.get("user_id"))) or thumbs.get(str(x.get("friendly_name"))) or ""),
         ))
+    geo = _stream_geo([s["ip"] for s in out])
+    for s in out:
+        g = geo.get(ipinfo.classify(s["ip"])[0]) if s["ip"] else None
+        if g:
+            s.update(lat=g["lat"], lon=g["lon"], place=ipwatch._place(g))
     n = int(_num(data.get("stream_count"), len(out)))
     return _nocache(jsonify(sessions=out, at=int(time.time()), summary=dict(
         streams=n, direct=int(_num(data.get("stream_count_direct_play"))), stream_copy=int(_num(data.get("stream_count_direct_stream"))),

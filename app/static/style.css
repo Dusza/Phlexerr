@@ -604,10 +604,14 @@ table.uip td:last-child { white-space: normal; }
 }
 table.uip td:first-child { white-space: normal; max-width: 300px; }
 .mapbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
+#aMap { height: 300px; margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#aMap .leaflet-popup-content { color: #222; }
+#aMapWrap[hidden] { display: none; }
+#aMapWrap .muted { margin-bottom: 10px; }
 #uipMap { height: 340px; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 #uipMap[hidden] { display: none; }
 #uipMap .leaflet-popup-content { color: #222; }
-@media (max-width: 700px) { #uipMap { height: 260px; } }
+@media (max-width: 700px) { #uipMap { height: 260px; } #aMap { height: 240px; } }
 
 .srcnote { font-size: 11px; margin-top: 2px; }
 .srcline { margin: 10px 0 6px; }

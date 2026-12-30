@@ -1,5 +1,6 @@
 """End-to-end test against the mock services. Run: python3 tests/e2e.py"""
 import json
+import re
 import base64
 import os
 import shutil
@@ -19,6 +20,8 @@ procs, failures = [], []
 def mkpage(b, *a, **kw):
     """New page with the Advanced-filters drawer pre-opened (it starts collapsed in the UI)."""
     pg = b.new_page(*a, **kw)
+    # No test may reach the real OpenStreetMap: answer every tile request with a 1-pixel picture (a regex, so a test's own glob route and unroute do not touch it)
+    pg.route(re.compile(r"https://tile\.openstreetmap\.org/.*"), lambda r: r.fulfill(status=200, content_type="image/png", body=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")))
     pg.add_init_script("try{ if(!localStorage.getItem('mp-view')) localStorage.setItem('mp-view','table'); }catch(e){}; document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('filters'); if(f) f.hidden=false;})")
     return pg
 
@@ -1004,6 +1007,37 @@ try:
             pg.evaluate("showUserIps('dave')"); pg.wait_for_selector("#dlgUserIps[open] table.uip tbody tr")
             pg.mouse.click(4, 4)
             check(not pg.locator("#dlgUserIps").evaluate("d => d.open"), "UI: a click outside the IP history dialog closes it")
+            pg.unroute("https://tile.openstreetmap.org/**")
+            # ---- map of the live streams on the Activity tab ----
+            tiles2 = []
+            def tile2(route):
+                tiles2.append(route.request.headers.get("referer", ""))
+                route.fulfill(status=200, content_type="image/png", body=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
+            pg.route("https://tile.openstreetmap.org/**", tile2)
+            act = s.get(base + "/api/activity").json()["sessions"]
+            bob, alice = [x for x in act if x["user"] == "bob"][0], [x for x in act if x["user"] == "alice"][0]
+            check(bob["lat"] is not None and bob["place"] == "Testville, Test Region, Testland" and "lat" not in alice, f"Activity: a stream with a public address gets a place, a local one does not ({bob.get('place')})")
+            pg.goto(base + "/"); pg.click("#tabAct"); pg.wait_for_selector("#aNow .nowitem"); pg.wait_for_selector("#aMap.leaflet-container")
+            pg.wait_for_selector("#aMap path.leaflet-interactive")
+            check(pg.is_visible("#aMapWrap") and pg.locator("#aMap path.leaflet-interactive").count() == 1 and "bob" in pg.inner_text("#aMap .leaflet-tooltip") and "1 stream on the map. 1 on your local network." in pg.inner_text("#aMapNote"),
+                  "UI: the Activity tab shows a map with one dot for the stream that has a place, and counts the local one")
+            pg.wait_for_selector("#aMap .leaflet-tile-loaded, #aMap img.leaflet-tile"); pg.wait_for_timeout(300)
+            check(tiles2 and all(r.rstrip("/") == base.rstrip("/") for r in tiles2) and "OpenStreetMap" in pg.inner_text("#aMap .leaflet-control-attribution"), "UI: the Activity map uses OpenStreetMap tiles with credit and the app origin as Referer")
+            pg.locator("#aMap path.leaflet-interactive").first.click(force=True)
+            check("Current Show" in pg.inner_text("#aMap .leaflet-popup-content") and "Testville" in pg.inner_text("#aMap .leaflet-popup-content"), "UI: clicking the dot shows who watches what, and where")
+            pg.screenshot(path=os.path.join(shots, "ui_activity_map.png"))
+            pg.goto(base + "/")                                  # stay on the Prune tab: the Activity bubble must still fill in by itself, soon after the page loads
+            try:
+                pg.wait_for_selector("#actBadge:not([hidden])", timeout=4000); bub = pg.inner_text("#actBadge")
+            except Exception:
+                bub = None
+            check(bub == "2", f"UI: the Activity bubble shows the live streams soon after load, without opening Activity ({bub})")
+            pg.click("#tabAct"); pg.wait_for_selector("#aMap path.leaflet-interactive")
+            pg.set_viewport_size({"width": 390, "height": 800}); pg.wait_for_timeout(300)
+            check(pg.evaluate("document.documentElement.scrollWidth") <= 391 and pg.is_visible("#aMap"), "UI: the Activity map fits a phone screen")
+            pg.screenshot(path=os.path.join(shots, "ui_activity_map_mobile.png"))
+            pg.set_viewport_size({"width": 1280, "height": 900})
+            pg.unroute("https://tile.openstreetmap.org/**")
             def swap(route):
                 r = route.fetch(); j = r.json()
                 j["sessions"][0]["user"], j["sessions"][0]["ip"] = "dave", "1.1.1.1"
@@ -1014,6 +1048,14 @@ try:
             wt = pg.inner_text("#aNow .ipwarn:not([hidden])")
             check("miles from usual" in wt and "New address" in wt and pg.locator("#aNow .ipwarn[hidden]").count() == 1, f"UI: live stream shows a warning only when something is unusual ({wt})")
             pg.unroute("**/api/activity")
+            pg.goto(base + "/"); pg.click("#tabAct"); pg.wait_for_selector("#aMap path.leaflet-interactive")
+            pg.route("**/api/activity", lambda r: r.fulfill(json={"sessions": [], "at": 0, "summary": {}}))      # everyone stops watching
+            pg.wait_for_selector("#aMapWrap", state="hidden", timeout=9000)
+            check(pg.evaluate("actMap.map === null") and not pg.is_hidden("#aNowEmpty"), "UI: with no active streams the map is hidden and freed")
+            pg.unroute("**/api/activity")
+            s.post(base + "/api/settings", json={"values": {"ip_lookup": "false"}})
+            check(all("lat" not in x for x in s.get(base + "/api/activity").json()["sessions"]), "Activity: with IP lookup off no place is looked up, so there is no map")
+            s.post(base + "/api/settings", json={"values": {"ip_lookup": "true"}})
             # ---- DB-IP (local database) as the source ----
             check(s.post(base + "/api/settings", json={"values": {"ip_provider": "bogus"}}).status_code == 400, "IP source: an unknown source is refused")
             check(s.post(base + "/api/settings", json={"values": {"ip_provider": "dbip"}}).status_code == 200 and s.get(base + "/api/config").json()["ip_provider"] == "dbip", "IP source: DB-IP can be chosen")
