@@ -615,3 +615,17 @@ table.uip td:first-child { white-space: normal; max-width: 300px; }
 
 .srcnote { font-size: 11px; margin-top: 2px; }
 .srcline { margin: 10px 0 6px; }
+
+/* loading panel: shown on the Prune tab until the list has arrived */
+.loading { padding: 22px 18px 8px; }
+.load-top { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.spinner { flex: none; width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--accent, #e5a00d); border-radius: 50%; animation: loadspin .8s linear infinite; }
+@keyframes loadspin { to { transform: rotate(360deg); } }
+.skel { display: grid; gap: 10px; }
+.skel i { display: block; height: 46px; border-radius: 8px; background: linear-gradient(90deg, var(--line) 25%, color-mix(in srgb, var(--line) 45%, transparent) 50%, var(--line) 75%); background-size: 200% 100%; animation: loadshimmer 1.4s ease-in-out infinite; opacity: .6; }
+.skel i:nth-child(2) { opacity: .5; } .skel i:nth-child(3) { opacity: .4; } .skel i:nth-child(4) { opacity: .3; } .skel i:nth-child(5) { opacity: .2; }
+@keyframes loadshimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.loading[hidden] { display: none; }
+#candWrap[aria-busy="true"] > #tbl, #candWrap[aria-busy="true"] > #empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--line); border-right-color: var(--accent, #e5a00d); } .skel i { animation: none; } }
+.is-loading .summary > span { visibility: hidden; }

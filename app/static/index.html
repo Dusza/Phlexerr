@@ -102,7 +102,11 @@
     <button class="btn small" id="btnCsv">Export view as CSV</button>
   </div>
 
-  <div class="tablewrap" id="candWrap">
+  <div class="tablewrap" id="candWrap" aria-busy="true">
+    <div id="loading" class="loading" role="status" aria-live="polite">
+      <div class="load-top"><span class="spinner" aria-hidden="true"></span><div><b id="loadMsg">Loading your library…</b><div class="muted" id="loadSub">This can take a few seconds.</div></div></div>
+      <div class="skel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
     <table id="tbl" tabindex="-1" aria-label="Media candidates for deletion">
       <thead><tr>
         <th class="cb" scope="col"><input type="checkbox" id="chkAll" title="Select everything in the current view" aria-label="Select all"></th>

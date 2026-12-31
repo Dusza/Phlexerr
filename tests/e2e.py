@@ -749,6 +749,18 @@ try:
             check(pg.locator("#infoPop .popx").count() == 1, "pinned popover has a visible close button")
             pg.locator("#infoPop .popx").click()
             check(pg.locator("#infoPop").is_hidden() and (pg.inner_text("#selCount") if pg.is_visible("#selbar") else "0") == sel0, "close button closes the popover and selects nothing")
+            # loading animation while the list is on its way
+            held = []
+            pg.route("**/api/items", lambda r: held.append(r))                 # hold the list back, like a slow server
+            pg.goto(base + "/"); pg.wait_for_selector("#loading:not([hidden])")
+            check(pg.is_visible("#loadMsg") and "Loading" in pg.inner_text("#loadMsg") and pg.is_hidden("#tbl") and pg.is_hidden("#empty") and pg.get_attribute("#candWrap", "aria-busy") == "true" and pg.is_visible("#loading .spinner"),
+                  "UI: while the list loads, a loading panel shows (and not the empty table or 'No data yet')")
+            pg.screenshot(path=os.path.join(shots, "ui_loading.png"))
+            pg.unroute("**/api/items")
+            for r in held:
+                r.continue_()
+            pg.wait_for_selector("#rows tr[data-id]")
+            check(pg.is_hidden("#loading") and pg.get_attribute("#candWrap", "aria-busy") == "false" and pg.is_visible("#tbl"), "UI: the loading panel goes away when the list has arrived")
             # filters are not kept between visits: every load starts fresh
             pg.fill("#fQ", "zzz-no-match"); pg.select_option("#fType", index=1); pg.click("th[data-sort=size]")
             pg.evaluate("localStorage.setItem('mp-filters', JSON.stringify({fQ: 'old', fType: 'movie', sort: {key: 'size', dir: 'asc'}}))")     # a copy from an older version
