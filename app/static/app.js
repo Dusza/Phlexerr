@@ -358,7 +358,7 @@ function handleSort(th) {
   const k = th.dataset.sort;
   const firstDir = k === "size" ? "desc" : "asc";
   S.sort = S.sort.key === k ? { key: k, dir: S.sort.dir === "asc" ? "desc" : "asc" } : { key: k, dir: firstDir };
-  sortView(); render(); saveFiltersToStorage();
+  sortView(); render();
 }
 document.querySelectorAll("#tbl th.sortable").forEach((th) => {
   th.addEventListener("click", () => handleSort(th));
@@ -419,49 +419,20 @@ $("#filterPills")?.addEventListener("click", (e) => {
   const key = pill?.dataset.filter;
   if (key) {
     const el = $("#" + key);
-    if (el) { el.value = ""; applyFilters(); saveFiltersToStorage(); renderFilterPills(); }
+    if (el) { el.value = ""; applyFilters(); renderFilterPills(); }
   }
 });
 
-// Save/load filters to localStorage
-function saveFiltersToStorage() {
-  try {
-    const state = {};
-    FILTER_IDS.forEach((id) => {
-      const el = $(id);
-      if (el) state[id.slice(1)] = el.type === "checkbox" ? el.checked : el.value;
-    });
-    state.sort = S.sort;
-    localStorage.setItem("mp-filters", JSON.stringify(state));
-  } catch (e) { /* ignore */ }
-}
-function loadFiltersFromStorage() {
-  try {
-    const saved = localStorage.getItem("mp-filters");
-    if (!saved) return false;
-    const state = JSON.parse(saved);
-    FILTER_IDS.forEach((id) => {
-      const el = $(id);
-      const key = id.slice(1);
-      if (el && state[key] !== undefined) {
-        if (el.type === "checkbox") el.checked = state[key];
-        else el.value = state[key];
-      }
-    });
-    if (state.sort) S.sort = state.sort;
-    return true;
-  } catch (e) { return false; }
-}
-
+// Filters are not saved between visits: every page load starts fresh (default filters, default sort).
 FILTER_IDS.forEach((id) => {
-  $(id)?.addEventListener("input", () => { applyFilters(); saveFiltersToStorage(); renderFilterPills(); });
-  $(id)?.addEventListener("change", () => { applyFilters(); saveFiltersToStorage(); renderFilterPills(); });
+  $(id)?.addEventListener("input", () => { applyFilters(); renderFilterPills(); });
+  $(id)?.addEventListener("change", () => { applyFilters(); renderFilterPills(); });
 });
 function resetFilters(keepHide = true) {
   ["#fQ", "#fType", "#fLib", "#fColl", "#fUser", "#fStale", "#fAge", "#fNew", "#fPlays", "#fPct", "#fRating", "#fUnrated", "#fWatched", "#fAnim", "#fLeave", "#fYear", "#fSize"].forEach((id) => { const el = $(id); if (el) el.value = ""; });
   const hideKeep = $("#fHideKeep"); if (hideKeep) hideKeep.checked = keepHide;
   renderFilterPills();
-  saveFiltersToStorage();
+ 
 }
 for (const id of ["#btnReset", "#btnResetQuick"]) $(id)?.addEventListener("click", () => { resetFilters(); S.sort = { key: "added_ts", dir: "desc" }; applyFilters(); });   // back to how the app first loads
 const PRESETS = {
@@ -485,7 +456,7 @@ document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("cl
   b.classList.add("active");
   applyFilters();
   renderFilterPills();
-  saveFiltersToStorage();
+ 
 }));
 
 // ---------- keyboard navigation ----------
@@ -1749,9 +1720,9 @@ function applyServices() {
     chip.className = "chip dry";
     chip.hidden = !S.cfg.dry_run;
     if (!S.cfg.auth) $("#logoutForm").hidden = true;
-    // Load saved filters before fetching items
-    loadFiltersFromStorage();
-    renderFilterPills();
+    // Start fresh. Old versions saved the filters in the browser: forget that copy. A reset also overrides values that the browser itself puts back into form fields on a reload.
+    try { localStorage.removeItem("mp-filters"); } catch (e) { /* ignore */ }
+    resetFilters(); S.sort = { key: "added_ts", dir: "desc" };
     await loadItems();
     const st = await api("/api/status");
     if (viewFromHash() !== "main") showView(viewFromHash());
