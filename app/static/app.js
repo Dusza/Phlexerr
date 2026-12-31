@@ -519,6 +519,18 @@ function setItems(list) {
   keepSel("#fUser", users, `<option value="">Anyone</option><option value="__none">(nobody / unknown)</option>`);
 }
 
+// Loading panel for the Prune tab. It is visible from the start; it goes away when the list has arrived (or failed).
+let loadSlowT = null;
+function setLoading(on, msg) {
+  $("#loading").hidden = !on;
+  $("#candWrap").setAttribute("aria-busy", String(on));
+  document.body.classList.toggle("is-loading", on);               // hides the "0 items shown" totals until they are real
+  clearTimeout(loadSlowT);
+  if (!on) return;
+  $("#loadMsg").textContent = msg || "Loading your library…";
+  $("#loadSub").textContent = "This can take a few seconds.";
+  loadSlowT = setTimeout(() => { $("#loadSub").textContent = "Still working. A large library can take a while."; }, 8000);
+}
 async function loadItems() {
   const d = await api("/api/items");
   setItems(d.items);
@@ -530,6 +542,7 @@ async function loadItems() {
   if (d.warnings?.length) n.push(`<div class="notice warn"><b>Heads up</b><ul>${d.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>`);
   if (d.history_source === "plex") n.push(`<div class="notice warn">Play history is coming from Plex itself (one account only), so “Plays (1y)” is unavailable and “Last viewed” may miss other users. Connect Tautulli for accurate numbers.</div>`);
   $("#notices").innerHTML = n.join("");
+  setLoading(false);
   applyFilters();
 }
 
@@ -546,6 +559,7 @@ async function pollStatus() {
     $("#btnRefresh").disabled = true;
     $("#btnRefresh .tx").textContent = "Refreshing…";
     $("#genInfo").textContent = s.message || "Working…";
+    if (!S.items.length) setLoading(true, s.message || "Building your report…");     // the first report is being built: say so in the list area
     pollTimer = setTimeout(pollStatus, 1200);
     return;
   }
@@ -1711,6 +1725,7 @@ function applyServices() {
 
 // ---------- boot ----------
 (async function boot() {
+  setLoading(true);
   try {
     S.cfg = await api("/api/config");
     applyServices();
@@ -1729,7 +1744,7 @@ function applyServices() {
     if (!S.cfg.services.plex) openSettings();            // first run: ask for the Plex details
     else if (st.state === "running") pollStatus();
     else if (!S.generated) startRefresh();
-  } catch (e) { if (e.message !== "Signed out") showErr(e.message); }
+  } catch (e) { setLoading(false); if (e.message !== "Signed out") showErr(e.message); }
 })();
 
 
