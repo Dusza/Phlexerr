@@ -749,6 +749,12 @@ try:
             check(pg.locator("#infoPop .popx").count() == 1, "pinned popover has a visible close button")
             pg.locator("#infoPop .popx").click()
             check(pg.locator("#infoPop").is_hidden() and (pg.inner_text("#selCount") if pg.is_visible("#selbar") else "0") == sel0, "close button closes the popover and selects nothing")
+            # filters are not kept between visits: every load starts fresh
+            pg.fill("#fQ", "zzz-no-match"); pg.select_option("#fType", index=1); pg.click("th[data-sort=size]")
+            pg.evaluate("localStorage.setItem('mp-filters', JSON.stringify({fQ: 'old', fType: 'movie', sort: {key: 'size', dir: 'asc'}}))")     # a copy from an older version
+            pg.reload(); pg.wait_for_selector("#rows tr[data-id]")
+            check(pg.input_value("#fQ") == "" and pg.input_value("#fType") == "" and pg.locator("#filterPills .filter-pill").count() == 0 and pg.evaluate("S.sort.key") == "added_ts" and pg.evaluate("S.sort.dir") == "desc"
+                  and pg.evaluate("localStorage.getItem('mp-filters')") is None, "UI: after a reload the filters and sort are back to the defaults (nothing is kept from the last visit)")
             # theme toggle + mobile
             bg0 = pg.evaluate("getComputedStyle(document.body).backgroundColor")
             pg.click("#btnTheme")
