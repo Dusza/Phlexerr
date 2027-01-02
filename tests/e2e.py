@@ -763,6 +763,21 @@ try:
             check(pg.locator("#infoPop .popx").count() == 1, "pinned popover has a visible close button")
             pg.locator("#infoPop .popx").click()
             check(pg.locator("#infoPop").is_hidden() and (pg.inner_text("#selCount") if pg.is_visible("#selbar") else "0") == sel0, "close button closes the popover and selects nothing")
+            # search ignores punctuation, accents and capitals ("avengers doomsday" finds "Avengers: Doomsday")
+            pg.click("#btnResetQuick"); pg.uncheck("#fHideKeep")
+            pg.fill("#fQ", "HALF-watched, (2018)")
+            n_fold = pg.evaluate("S.view.filter((i) => i.title.startsWith('Half Watched')).length")
+            check(n_fold == 1, f"UI: search ignores punctuation and capitals ({n_fold} match)")
+            pg.fill("#fQ", "zzzzzz"); check(pg.evaluate("S.view.length") == 0, "UI: search still hides titles that do not match")
+            pg.click("#btnResetQuick")
+            # empty list after a search: ask Plex where the title is
+            pg.click("#btnResetQuick"); pg.uncheck("#fHideKeep")
+            pg.fill("#fQ", "Hidden Library Film"); pg.wait_for_selector("#empty:has-text('Plex has:')")
+            t_w = pg.inner_text("#empty")
+            check("Home Videos" in t_w and "Settings does not read" in t_w, f"UI: a title in a library that Settings does not read is explained ({t_w})")
+            pg.fill("#fQ", "Qqqqq Nothing"); pg.wait_for_selector("#empty:has-text('Plex has no movie')")
+            check(True, "UI: a title that Plex does not have is explained")
+            pg.click("#btnResetQuick")
             # loading animation while the list is on its way
             held = []
             pg.route("**/api/items", lambda r: held.append(r))                 # hold the list back, like a slow server
@@ -1473,7 +1488,7 @@ try:
             sl.post(bl + "/api/settings", json={"values": {"leaving_enabled": "true"}}); time.sleep(1)
             pgl.reload(); pgl.wait_for_selector("#rows tr[data-id]")
             check(pgl.is_visible("[data-preset=leaving]") and pgl.is_visible("[data-preset=leaving_due]"), "UI: Leaving Soon quick filters appear once it is on")
-            pgl.click("#rows tr[data-id] .rowchk >> nth=0"); pgl.click("#btnLeave"); pgl.wait_for_selector(".badge.leave")
+            pgl.click("#rows tr[data-id] .rowchk >> nth=0"); pgl.click("#btnLeave"); pgl.wait_for_selector(".badge.leave"); pgl.wait_for_selector("#toast.show")
             check("leaving" in pgl.inner_text(".badge.leave >> nth=0").lower() and pgl.is_visible("#toast.show"), "UI: marking shows the ⏳ badge and a confirmation")
             pgl.click("#rows tr[data-id] .rowchk >> nth=0")
             check(pgl.is_visible("#btnUnleave"), "UI: 'Not leaving' is offered for a marked title")

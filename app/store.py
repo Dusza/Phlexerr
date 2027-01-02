@@ -22,13 +22,17 @@ def read_json(cfg, name, default):
 def write_json(cfg, name, data, private=False):
     try:
         os.makedirs(cfg.config_dir, exist_ok=True)
-        tmp = _path(cfg, name) + ".tmp"
+        tmp = f"{_path(cfg, name)}.{os.getpid()}.{threading.get_ident()}.tmp"   # own temp file per thread, so two writers never collide
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if private else 0o644)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f)
         os.replace(tmp, _path(cfg, name))
         return True
     except OSError as e:
+        try:
+            os.remove(tmp)
+        except (OSError, UnboundLocalError):
+            pass
         print(f"[store] could not write {name}: {e}", flush=True)
         return False
 
