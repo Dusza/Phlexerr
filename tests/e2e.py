@@ -763,6 +763,21 @@ try:
             check(pg.locator("#infoPop .popx").count() == 1, "pinned popover has a visible close button")
             pg.locator("#infoPop .popx").click()
             check(pg.locator("#infoPop").is_hidden() and (pg.inner_text("#selCount") if pg.is_visible("#selbar") else "0") == sel0, "close button closes the popover and selects nothing")
+            # "why isn't my title listed?"
+            pg.click("#btnResetQuick"); pg.fill("#fQ", "Zzz Not A Title")
+            t_none = pg.inner_text("#empty")
+            check("is not in the report" in t_none and "Refresh data" in t_none and "was built" in t_none, f"UI: a search for a title that is not in the report says so, with the report age ({t_none})")
+            prot = pg.evaluate("(() => { const i = S.items.find((x) => x.protected.length); return i ? i.title : null; })()")
+            if prot:
+                pg.fill("#fQ", prot); pg.wait_for_selector("#empty:not([hidden])")
+                t_prot = pg.inner_text("#empty")
+                check("protected (" in t_prot and "Hide protected items" in t_prot, f"UI: a protected title hidden by the default filter is explained ({t_prot})")
+            pg.uncheck("#fHideKeep")
+            mv = pg.evaluate("(() => { const i = S.items.find((x) => x.type === 'movie'); return i ? i.title : null; })()")
+            pg.fill("#fQ", mv); pg.select_option("#fType", "show")
+            t_oth = pg.inner_text("#empty")
+            check("another filter hides it" in t_oth and "Reset filters" in t_oth, f"UI: a title hidden by another filter is explained ({t_oth})")
+            pg.click("#btnResetQuick")
             # loading animation while the list is on its way
             held = []
             pg.route("**/api/items", lambda r: held.append(r))                 # hold the list back, like a slow server
@@ -1473,7 +1488,7 @@ try:
             sl.post(bl + "/api/settings", json={"values": {"leaving_enabled": "true"}}); time.sleep(1)
             pgl.reload(); pgl.wait_for_selector("#rows tr[data-id]")
             check(pgl.is_visible("[data-preset=leaving]") and pgl.is_visible("[data-preset=leaving_due]"), "UI: Leaving Soon quick filters appear once it is on")
-            pgl.click("#rows tr[data-id] .rowchk >> nth=0"); pgl.click("#btnLeave"); pgl.wait_for_selector(".badge.leave")
+            pgl.click("#rows tr[data-id] .rowchk >> nth=0"); pgl.click("#btnLeave"); pgl.wait_for_selector(".badge.leave"); pgl.wait_for_selector("#toast.show")
             check("leaving" in pgl.inner_text(".badge.leave >> nth=0").lower() and pgl.is_visible("#toast.show"), "UI: marking shows the ⏳ badge and a confirmation")
             pgl.click("#rows tr[data-id] .rowchk >> nth=0")
             check(pgl.is_visible("#btnUnleave"), "UI: 'Not leaving' is offered for a marked title")
