@@ -191,6 +191,18 @@ function setViewMode(m) {
   try { localStorage.setItem("mp-view", m); } catch (e) {}
   applyViewMode();
 }
+// When the list is empty, say why. If the person searched for a title, check the whole report for it.
+function whyEmpty() {
+  const q = $("#fQ").value.trim().toLowerCase();
+  if (!q) return "Nothing matches these filters.";
+  const hits = S.items.filter((i) => `${i.title} ${i.year ?? ""}`.toLowerCase().includes(q));
+  const built = S.generatedAt ? ` The report was built ${ago(S.generatedAt)}.` : "";
+  if (!hits.length) return `“${$("#fQ").value.trim()}” is not in the report.${built} If it was added to Plex after that, click “Refresh data”. Only the Plex libraries you chose in Settings are read.`;
+  const hideKeep = $("#fHideKeep").checked;
+  return `The report has ${hits.length} title${hits.length === 1 ? "" : "s"} like that, but the filters hide ${hits.length === 1 ? "it" : "them"}: `
+    + hits.slice(0, 3).map((i) => `${i.title}${i.year ? " (" + i.year + ")" : ""} — ` + (hideKeep && i.protected.length ? `protected (${i.protected.join(", ")}); untick “Hide protected items” to see it` : "another filter hides it; click “Reset filters”")).join("; ") + ".";
+}
+
 function render() {
   const rows = S.view.slice(0, S.shown).map(rowHtml).join("");
   const more = S.view.length > S.shown
@@ -198,7 +210,7 @@ function render() {
   $("#rows").innerHTML = rows + more;
   const empty = $("#empty");
   empty.hidden = S.view.length > 0;
-  empty.textContent = S.items.length ? "Nothing matches these filters." : 'No data yet - click “Refresh data” to build the report.';
+  empty.textContent = S.items.length ? whyEmpty() : 'No data yet - click “Refresh data” to build the report.';
   $("#sCount").textContent = S.view.length.toLocaleString();
   $("#sSize").textContent = fmtSize(S.view.reduce((a, i) => a + i.size, 0));
   document.querySelectorAll("#tbl th.sortable").forEach((th) => {
@@ -536,6 +548,7 @@ async function loadItems() {
   setItems(d.items);
   S.generated = d.generated_at;
   S.machineId = d.plex_machine_id || null;
+  S.generatedAt = d.generated_at || null;
   $("#genInfo").textContent = d.generated_at ? `Data from ${new Date(d.generated_at * 1000).toLocaleString()}${S.cfg.refresh_hours ? ` · auto every ${S.cfg.refresh_hours}h` : ""}` : "No data yet";
   $("#btnRefresh").title = "Refresh data. " + $("#genInfo").textContent;
   const n = [];
