@@ -76,6 +76,21 @@ def _anniversary(rel, year):
         return datetime.date(year, 2, 28)
 
 
+def _same_movie(i):
+    """The same film in two libraries (for example HD and 4K) or twice in one must count once."""
+    for k in ("imdb_id", "tmdb_id"):
+        if i.get(k):
+            return (k, str(i[k]).strip().casefold())
+    return ("title", rules.norm(i.get("title")), i.get("year"))
+
+
+def _section(i):
+    try:
+        return int(i.get("section_id"))
+    except (TypeError, ValueError):
+        return 10 ** 9
+
+
 def select(items, conf, today=None):
     today = today or datetime.date.today()
     gtests = [rules.name_test(g) for g in conf.get("genres", [])]
@@ -114,6 +129,13 @@ def select(items, conf, today=None):
         if ttests and not any(t(x) for x in (i.get("labels") or []) for t in ttests):     # tags: any one of them
             continue
         out.append((i, rel))
+    seen, uniq = set(), []
+    for t in sorted(out, key=lambda t: _section(t[0])):       # one entry for each film: the copy in the lowest-numbered library wins
+        k = _same_movie(t[0])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(t)
+    out = uniq
     o = conf["order"]
     if o == "rating":
         out.sort(key=lambda t: (-t[0]["rating"], t[1]))
