@@ -149,6 +149,20 @@ def plex_sections():
     return jsonify(MediaContainer={"size": len(SECTIONS), "Directory": SECTIONS})
 
 
+@app.get("/plex/hubs/search")
+def plex_hubs_search():
+    if not need("X-Plex-Token", PLEX_TOKEN):
+        return "", 401
+    q = "".join(ch for ch in (request.args.get("query") or "").lower() if ch.isalnum())
+    hits = []
+    for s in SECTIONS:
+        for i in PLEX.get(str(s["key"]), []):
+            if q and q in "".join(ch for ch in i["title"].lower() if ch.isalnum()):
+                hits.append({**i, "librarySectionID": s["key"], "librarySectionTitle": s["title"]})
+    hits.append({"ratingKey": "99901", "type": "movie", "title": "Hidden Library Film", "year": 2026, "librarySectionID": 99, "librarySectionTitle": "Home Videos"}) if q and q in "hiddenlibraryfilm" else None
+    return jsonify(MediaContainer={"Hub": [{"type": "movie", "Metadata": [h for h in hits if h["type"] == "movie"]}, {"type": "show", "Metadata": [h for h in hits if h["type"] == "show"]}]})
+
+
 @app.get("/plex/library/sections/<sid>/all")
 def plex_all(sid):
     if not need("X-Plex-Token", PLEX_TOKEN):

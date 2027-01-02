@@ -778,6 +778,21 @@ try:
             t_oth = pg.inner_text("#empty")
             check("another filter hides it" in t_oth and "Reset filters" in t_oth, f"UI: a title hidden by another filter is explained ({t_oth})")
             pg.click("#btnResetQuick")
+            # search ignores punctuation, accents and capitals ("avengers doomsday" finds "Avengers: Doomsday")
+            pg.click("#btnResetQuick"); pg.uncheck("#fHideKeep")
+            pg.fill("#fQ", "HALF-watched, (2018)")
+            n_fold = pg.evaluate("S.view.filter((i) => i.title.startsWith('Half Watched')).length")
+            check(n_fold == 1, f"UI: search ignores punctuation and capitals ({n_fold} match)")
+            pg.fill("#fQ", "zzzzzz"); check(pg.evaluate("S.view.length") == 0, "UI: search still hides titles that do not match")
+            pg.click("#btnResetQuick")
+            # empty list after a search: ask Plex where the title is
+            pg.click("#btnResetQuick"); pg.uncheck("#fHideKeep")
+            pg.fill("#fQ", "Hidden Library Film"); pg.wait_for_selector("#empty:has-text('Plex has:')")
+            t_w = pg.inner_text("#empty")
+            check("Home Videos" in t_w and "Settings does not read" in t_w, f"UI: a title in a library that Settings does not read is explained ({t_w})")
+            pg.fill("#fQ", "Qqqqq Nothing"); pg.wait_for_selector("#empty:has-text('Plex has no movie')")
+            check(True, "UI: a title that Plex does not have is explained")
+            pg.click("#btnResetQuick")
             # loading animation while the list is on its way
             held = []
             pg.route("**/api/items", lambda r: held.append(r))                 # hold the list back, like a slow server

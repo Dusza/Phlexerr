@@ -43,6 +43,10 @@ const num = (id) => { const v = $(id).value; return v === "" ? null : Number(v);
 
 const ANIM_ICON = "🎨";
 const isAnim = (i) => (i.genres || []).some((g) => String(g).toLowerCase() === "animation");
+// Search text is compared without punctuation, accents or capitals: "avengers doomsday" finds "Avengers: Doomsday".
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const hasText = (hay, q) => { const h = fold(hay); return fold(q).split(" ").every((w) => !w || h.includes(w)); };   // every word must appear, in any order
+
 function applyFilters() {
   const q = $("#fQ").value.trim().toLowerCase();
   const type = $("#fType").value, lib = $("#fLib").value, user = $("#fUser").value, coll = $("#fColl").value;
@@ -53,7 +57,7 @@ function applyFilters() {
 
   S.view = S.items.filter((i) => {
     if (hideKeep && i.protected.length) return false;
-    if (q && !(`${i.title} ${i.year ?? ""}`.toLowerCase().includes(q))) return false;
+    if (q && !hasText(`${i.title} ${i.year ?? ""}`, q)) return false;
     if (type && i.type !== type) return false;
     if (anim && isAnim(i) !== (anim === "only")) return false;
     if (leave === "marked" && !i.leaving_due) return false;
@@ -193,14 +197,36 @@ function setViewMode(m) {
 }
 // When the list is empty, say why. If the person searched for a title, check the whole report for it.
 function whyEmpty() {
-  const q = $("#fQ").value.trim().toLowerCase();
+  const q = $("#fQ").value.trim();
   if (!q) return "Nothing matches these filters.";
-  const hits = S.items.filter((i) => `${i.title} ${i.year ?? ""}`.toLowerCase().includes(q));
+  const hits = S.items.filter((i) => hasText(`${i.title} ${i.year ?? ""}`, q));
   const built = S.generatedAt ? ` The report was built ${ago(S.generatedAt)}.` : "";
   if (!hits.length) return `“${$("#fQ").value.trim()}” is not in the report.${built} If it was added to Plex after that, click “Refresh data”. Only the Plex libraries you chose in Settings are read.`;
   const hideKeep = $("#fHideKeep").checked;
   return `The report has ${hits.length} title${hits.length === 1 ? "" : "s"} like that, but the filters hide ${hits.length === 1 ? "it" : "them"}: `
     + hits.slice(0, 3).map((i) => `${i.title}${i.year ? " (" + i.year + ")" : ""} — ` + (hideKeep && i.protected.length ? `protected (${i.protected.join(", ")}); untick “Hide protected items” to see it` : "another filter hides it; click “Reset filters”")).join("; ") + ".";
+}
+
+// Empty list after a search: ask Plex where the title is, and say why Prune does not list it.
+let whereTimer = null;
+function whereIs() {
+  const q = $("#fQ").value.trim();
+  clearTimeout(whereTimer);
+  if (q.length < 2) return;
+  whereTimer = setTimeout(async () => {
+    try {
+      const d = await api("/api/whereis?q=" + encodeURIComponent(q));
+      if ($("#fQ").value.trim() !== q || S.view.length) return;   // the search changed while Plex answered
+      const WHY = {
+        listed: "is in the report, but a filter hides it. Click “Reset filters”",
+        library_not_chosen: "is in a Plex library that Settings does not read. Add that library in Settings",
+        wrong_type: "is in a Plex library type that Prune does not read (only Movie and TV libraries)",
+        not_in_report: "is in a chosen library, but it is not in the report. Click “Refresh data”. If it stays missing, report a bug",
+      };
+      const lines = d.results.slice(0, 4).map((r) => `${r.title}${r.year ? " (" + r.year + ")" : ""} in “${r.library}” ${WHY[r.why]}.`);
+      $("#empty").textContent = lines.length ? "Plex has: " + lines.join(" ") : `Plex has no movie or show that matches “${q}”.`;
+    } catch (e) { /* keep the short message */ }
+  }, 300);
 }
 
 function render() {
@@ -211,6 +237,7 @@ function render() {
   const empty = $("#empty");
   empty.hidden = S.view.length > 0;
   empty.textContent = S.items.length ? whyEmpty() : 'No data yet - click “Refresh data” to build the report.';
+  if (S.items.length && !S.view.length) whereIs();
   $("#sCount").textContent = S.view.length.toLocaleString();
   $("#sSize").textContent = fmtSize(S.view.reduce((a, i) => a + i.size, 0));
   document.querySelectorAll("#tbl th.sortable").forEach((th) => {
@@ -1525,7 +1552,7 @@ function histView() {
     if (mode === "skipped" && e.ok) return false;
     const u = $("#hUser").value, rb = e.requested_by || [];
     if (u === "__none" ? rb.length : u && !rb.includes(u)) return false;
-    if (q && !`${e.title} ${e.year ?? ""} ${e.library ?? ""}`.toLowerCase().includes(q)) return false;
+    if (q && !hasText(`${e.title} ${e.year ?? ""} ${e.library ?? ""}`, q)) return false;
     return true;
   });
   // Sort
@@ -2036,7 +2063,7 @@ function mView() {
   const min = $("#mRate").value === "" ? null : parseFloat($("#mRate").value);
   const key = $("#mvSort").value, m = $("#mvDir").value === "asc" ? 1 : -1;
   const list = M.items.map((it, n) => ({ it, n })).filter(({ it }) => {
-    if (q && !`${it.title || ""} ${it.year || ""}`.toLowerCase().includes(q)) return false;
+    if (q && !hasText(`${it.title || ""} ${it.year || ""}`, q)) return false;
     if (st && (it.status || "pending") !== st) return false;
     if (ty && it.type !== ty) return false;
     if (an && !!it.animation !== (an === "only")) return false;
@@ -2139,7 +2166,7 @@ function syncArrange() {
 }
 function renderOrder() {
   const q = $("#oFilter").value.trim().toLowerCase();
-  $("#oList").innerHTML = O.items.map((it, n) => `<li draggable="true" data-id="${esc(it.id)}" ${q && !`${it.title} ${it.year ?? ""}`.toLowerCase().includes(q) ? "hidden" : ""}>
+  $("#oList").innerHTML = O.items.map((it, n) => `<li draggable="true" data-id="${esc(it.id)}" ${q && !hasText(`${it.title} ${it.year ?? ""}`, q) ? "hidden" : ""}>
     <span class="grip">⋮⋮</span><input class="opos" type="number" min="1" max="${O.items.length}" value="${n + 1}" aria-label="Position">
     <span class="t">${esc(it.title)} <span class="dim">${it.year ? `(${it.year})` : ""}</span></span>
     <button class="btn small oUp" type="button" aria-label="Move up">↑</button><button class="btn small oDown" type="button" aria-label="Move down">↓</button></li>`).join("");

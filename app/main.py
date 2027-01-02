@@ -642,6 +642,48 @@ def api_items():
     return resp
 
 
+@app.get("/api/whereis")
+def api_whereis():
+    """Ask Plex itself where a title is, and say why Prune does not list it (library not chosen, wrong type, or not in the report)."""
+    q = (request.args.get("q") or "").strip()
+    if len(q) < 2:
+        return jsonify(error="Type at least 2 letters"), 400
+    if not cfg.services()["plex"]:
+        return jsonify(error="Plex is not set up"), 400
+    try:
+        plex = Plex(cfg)
+        secs = {str(s.get("key")): s for s in plex.sections()}
+        hubs = plex.get("/hubs/search", query=q, limit=10, includeCollections=0)["MediaContainer"].get("Hub") or []
+    except ApiError as ex:
+        return jsonify(error=str(ex)), 502
+    rep = DATA["report"] or {"items": []}
+    in_rep = {str(i.get("plex_key")) for i in rep["items"]}
+    out, seen = [], set()
+    for h in hubs:
+        if h.get("type") not in ("movie", "show"):
+            continue
+        for m in h.get("Metadata") or []:
+            rk = str(m.get("ratingKey"))
+            if rk in seen:
+                continue
+            seen.add(rk)
+            sid = str(m.get("librarySectionID"))
+            s = secs.get(sid) or {}
+            lib = m.get("librarySectionTitle") or s.get("title")
+            if rk in in_rep:
+                why = "listed"
+            elif not s:
+                why = "library_not_chosen"               # Plex does not list this library for the app's token
+            elif s.get("type") not in ("movie", "show"):
+                why = "wrong_type"
+            elif cfg.plex_libraries and (lib or "").lower() not in cfg.plex_libraries:
+                why = "library_not_chosen"
+            else:
+                why = "not_in_report"
+            out.append({"title": m.get("title"), "year": m.get("year"), "library": lib, "type": m.get("type"), "why": why})
+    return _nocache(jsonify(results=out, generated_at=rep.get("generated_at"), libraries=sorted(cfg.plex_libraries)))
+
+
 _machine = {"id": None, "for": None}
 
 
