@@ -365,6 +365,20 @@ try:
     check(ttl(tbp(**{**base_v, "throwback_min_rating": "5"})) == ["Popular Recent Movie", "Old Unwatched Movie"], "lower rating adds the 5.2 movie, highest-rated first")
     check(ttl(tbp(**{**base_v, "throwback_min_rating": "5", "throwback_order": "oldest"})) == ["Old Unwatched Movie", "Popular Recent Movie"], "'oldest release first' order")
     check(ttl(tbp(**{**base_v, "throwback_min_years": "1", "throwback_min_rating": "5"})).count("Half Watched <b>Movie</b>") == 1, "min years 1 admits the 2-year-old movie")
+    # the same film in two libraries (or twice) is listed once
+    sys.path.insert(0, ROOT)
+    from app import throwback as tbm
+    tb_conf = tbm.parse({"throwback_enabled": "true", "throwback_scope": "day", "throwback_min_years": "1", "throwback_min_rating": "0", "throwback_limit": "", "throwback_order": "title"})
+    mk = lambda title, sec, imdb=None, tmdb=None, year=1990, key="k": {"type": "movie", "title": title, "year": year, "released": "1990-06-15", "rating": 7.0, "section_id": sec, "plex_key": f"{key}{sec}", "imdb_id": imdb, "tmdb_id": tmdb, "genres": [], "labels": []}
+    tb_items = [mk("Alpha", 5, imdb="tt1"), mk("Alpha", 2, imdb="tt1"), mk("Alpha (4K)", 9, imdb="tt1"),          # one film in three libraries
+                mk("Beta", 3, tmdb="77"), mk("Beta", 4, tmdb="77"),                                              # matched by TMDB id
+                mk("Gamma", 2), mk("Gamma", 1),                                                                  # no ids: matched by title and year
+                mk("Gamma", 2, imdb="tt9", year=2001),                                                           # a different film with the same title
+                mk("Delta", 2, imdb="tt4")]
+    tb_today = __import__("datetime").date(2026, 6, 15)
+    got = tbm.select(tb_items, tb_conf, tb_today)
+    check([(x["title"], x["section_id"]) for x in got] == [("Alpha", 2), ("Beta", 3), ("Delta", 2), ("Gamma", 1), ("Gamma", 2)], f"Released on this day: each film is listed once, from the lowest-numbered library ({[(x['title'], x['section_id']) for x in got]})")
+    check(len(tbm.select(tb_items, {**tb_conf, "limit": 3}, tb_today)) == 3 and len({x["imdb_id"] or x["tmdb_id"] or x["title"] for x in tbm.select(tb_items, {**tb_conf, "limit": 3}, tb_today)}) == 3, "Released on this day: the limit counts unique films")
     check(tbp(**{**base_v, "throwback_min_years": "13", "throwback_min_rating": "5"}).json()["count"] == 1, "min years 13 drops the 12-year-old movie")
     check(tbp(**{**base_v, "throwback_max_years": "13", "throwback_min_rating": "5"}).json()["count"] == 1, "max years 13 drops the 15-year-old movie")
     mth = ttl(tbp(**{**base_v, "throwback_scope": "month", "throwback_min_rating": "4"}))
